@@ -42,6 +42,7 @@ export function slugifyTag(tag: string): string {
   // Remove unsafe characters
   slug = slug.replace(/[/?\\]/g, "");
   // Remove control characters
+  // oxlint-disable-next-line no-control-regex -- matching them is the intent.
   slug = slug.replace(/[\x00-\x1f\x7f]/g, "");
 
   // Convert spaces to hyphens

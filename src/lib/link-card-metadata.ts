@@ -83,7 +83,7 @@ export async function fetchLinkCardMetadata(
     const image = imageSource ? await downloadImage(url, imageSource) : null;
     return { ...metadata, image, imageSource, fetchedAt };
   } catch (error) {
-    console.warn(`[link-card] Failed to fetch ${url}: ${error}`);
+    console.warn(`[link-card] Failed to fetch ${url}: ${String(error)}`);
     return {
       title: null,
       description: null,
@@ -132,7 +132,9 @@ async function downloadImage(
     await writeFile(path.join(IMAGE_DIR, fileName), webp);
     return `${IMAGE_URL_PREFIX}${fileName}`;
   } catch (error) {
-    console.warn(`[link-card] Failed to download ${imageUrl}: ${error}`);
+    console.warn(
+      `[link-card] Failed to download ${imageUrl}: ${String(error)}`,
+    );
     return null;
   }
 }

@@ -1,17 +1,22 @@
 /** Local Workers-runtime regression tests. Never fetch archive/production origins. */
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { after, before, test } from "node:test";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { afterAll, beforeAll, test } from "vite-plus/test";
 import { createTestHarness } from "wrangler";
 
 const server = createTestHarness({
   workers: [{ configPath: "./wrangler.jsonc" }],
 });
 let origin;
-before(async () => {
+beforeAll(async () => {
+  if (!existsSync("dist-cloudflare/index.html")) {
+    throw new Error(
+      "dist-cloudflare/ is missing. Run `npm run build:cloudflare` first.",
+    );
+  }
   ({ url: origin } = await server.listen());
 });
-after(async () => {
+afterAll(async () => {
   await server.close();
 });
 
