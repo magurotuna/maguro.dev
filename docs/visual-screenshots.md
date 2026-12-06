@@ -2,8 +2,9 @@
 
 `Visual Screenshots` captures main and PR head at their event commit SHAs: three
 pages × four viewports × two revisions = 24 PNGs. The capture job has read-only
-repository access and uploads a seven-day Actions artifact. Failed or incomplete
-captures do not publish.
+repository access. It packs the PNGs and the captured revisions into one JSON
+file and uploads it as a seven-day Actions artifact without a ZIP archive
+(`archive: false`). Failed or incomplete captures do not publish.
 
 `Publish Visual Screenshots` runs separately from the default branch after a
 successful capture. It creates image-only commits in the public
@@ -42,15 +43,16 @@ separate token is used only for image-repository API calls.
 
 - The publisher checks out only the default-branch event commit. It does not
   check out a PR, install dependencies, restore caches, or run artifact content.
-  Its Python standard-library script reads the ZIP in memory without extracting
-  paths to disk.
+  `scripts/publish-screenshots.ts` uses only Node.js built-ins, and Node.js runs
+  it with type stripping. It parses the JSON artifact in memory with
+  `JSON.parse`, so it needs no ZIP parser and writes no artifact paths to disk.
 - GitHub API data determines the originating workflow/run/attempt and PR. The
   script checks the current open PR head and base, exact artifact name, run
   association, SHA256, and metadata; accepts exactly the 24 known PNG paths;
-  rejects symlinks, extra files, traversal, corrupt PNG data, and oversize inputs.
-  Limits are 5 MiB per PNG, 50 MiB for the ZIP and uncompressed total, and
-  20 million pixels per image. Update the capture spec and publisher together
-  when changing the page/viewport matrix.
+  rejects extra files, invalid base64, corrupt PNG data, and oversize inputs.
+  Limits are 5 MiB per PNG, 64 MiB for the JSON artifact, and 20 million pixels
+  per image. The page/viewport matrix is in `scripts/screenshot-files.ts`; update
+  it together with the capture spec.
 - Fork PRs can upload capture artifacts, subject to normal Actions approval,
   but automatic public image publication and commenting are skipped. No
   `pull_request_target` workflow executes PR code. Same-repository PR execution
@@ -95,9 +97,9 @@ deleting images or comments.
 Local validation (no credentials or network writes):
 
 ```console
-python3 -m unittest discover -s scripts -p 'publish_screenshots_test.py' -v
+npm run test:publish-screenshots
 actionlint
-npm run format:check
+vp run check
 ```
 
 GitHub references: [workflow_run permissions and default-branch requirement](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run),

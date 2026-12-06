@@ -36,9 +36,16 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      # This step installs only Node.js. The publisher uses Node.js built-ins
+      # and runs its TypeScript with Node.js type stripping.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
       # No PR checkout, dependency install, cache restore, or artifact execution.
       - name: Validate and publish screenshots, then comment
-        run: python3 -I scripts/publish_screenshots.py
+        run: node scripts/publish-screenshots.ts
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SCREENSHOTS_TOKEN: ${{ secrets.SCREENSHOTS_TOKEN }}

@@ -24,7 +24,8 @@
     "check:cloudflare": "npm run build:cloudflare && vp test run",
     "test:resume": "vp test run scripts/build-resume.test.mjs",
     "test:cloudflare:unit": "vp test run scripts/prepare-cloudflare.test.mjs",
-    "test:cloudflare:routing": "vp test run scripts/cloudflare-routing.test.mjs"
+    "test:cloudflare:routing": "vp test run scripts/cloudflare-routing.test.mjs",
+    "test:publish-screenshots": "vp test run scripts/publish-screenshots.test.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.1",
