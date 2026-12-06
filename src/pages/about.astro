@@ -91,6 +91,15 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     <section class="history">
       <h2>Talks</h2>
       <ul>
+        {
+          /* The maguro-dev-talks Worker serves the slides at maguro.dev/talks/* through a route, so they are not in this site's build. The absolute URL makes the link work in Workers previews and local builds too. */
+        }
+        <li>
+          <a href="https://maguro.dev/talks/2026/funabashi-dev-07/"
+            >new Array(3) と [,,,] から覗く JavaScript の世界</a
+          >
+          <span class="role">Funabashi.dev #7</span>
+        </li>
         <li>
           <a
             href="https://2026.tskaigi.org/talks/2"
