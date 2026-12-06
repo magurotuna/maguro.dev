@@ -46,10 +46,13 @@ npm run build:cloudflare
 npx wrangler deploy --dry-run
 ```
 
-The Cloudflare build invokes the existing generator through `node --import tsx`,
-which avoids the extra IPC server used by the `tsx` CLI in restricted containers.
-The original Netlify command is unchanged. Keep both lockfiles synchronized when
-changing Wrangler or any other dependency, following the README's npm/Deno steps.
+The Cloudflare build runs the existing generator with
+`node --import vite-plus/register`. This command loads the Vite+ TypeScript
+loader into a plain Node.js process. It keeps the form of the earlier
+`node --import tsx` command, which avoided the extra IPC server of the `tsx` CLI
+in restricted containers. The Netlify command is unchanged. When you change
+Wrangler or any other dependency, commit `package.json` and `package-lock.json`
+together, as the README describes.
 
 ## Automatic branch previews
 

@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vite-plus/test";
 import { unstable_readConfig as readWranglerConfig } from "wrangler";
 import {
   cloudflareRedirects,

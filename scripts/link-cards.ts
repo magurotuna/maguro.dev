@@ -1,10 +1,10 @@
 /**
  * Updates `.link-card-cache.json` for every standalone URL in blog posts.
  *
- *   tsx scripts/link-cards.ts            fetch URLs missing from the cache
- *   tsx scripts/link-cards.ts --refresh  refetch every URL
- *   tsx scripts/link-cards.ts --strict   fail if any URL could not be fetched
- *   tsx scripts/link-cards.ts --check    fail if any URL is missing from the
+ *   vpx scripts/link-cards.ts            fetch URLs missing from the cache
+ *   vpx scripts/link-cards.ts --refresh  refetch every URL
+ *   vpx scripts/link-cards.ts --strict   fail if any URL could not be fetched
+ *   vpx scripts/link-cards.ts --check    fail if any URL is missing from the
  *                                        cache, without network access (CI)
  *
  * URLs no longer used by any post are removed from the cache, and their
