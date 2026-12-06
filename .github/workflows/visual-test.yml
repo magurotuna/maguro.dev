@@ -4,18 +4,26 @@ on:
   pull_request:
     branches: [main]
 
+# PR code, dependencies, and browser tests run without publishing credentials.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+concurrency:
+  group: visual-screenshots-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   screenshots:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Checkout PR branch
-        uses: actions/checkout@v4
+      - name: Checkout PR head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
-      - uses: voidzero-dev/setup-vp@v1.22.0
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
         with:
           node-version: "24"
           cache: true
@@ -30,115 +38,57 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
-      - name: Build PR branch
+      - name: Build PR head
         run: vp run build
 
-      - name: Take screenshots of PR branch
-        run: SCREENSHOT_OUTPUT_DIR=screenshots-pr npx playwright test
-        continue-on-error: true
+      - name: Take screenshots of PR head
+        run: npx playwright test e2e/visual.spec.ts
+        env:
+          SCREENSHOT_OUTPUT_DIR: ${{ runner.temp }}/visual-screenshots/pr
 
-      - name: Checkout main branch
-        uses: actions/checkout@v4
+      - name: Checkout base commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: main
-          clean: false
+          ref: ${{ github.event.pull_request.base.sha }}
           path: main-branch
+          persist-credentials: false
 
       - name: Install dependencies (main)
-        run: cd main-branch && npm ci
+        working-directory: main-branch
+        run: npm ci
 
-      - name: Build main branch
-        run: cd main-branch && npm run build
+      # The base commit can pin a different Playwright version, which needs its
+      # own browser build. The system dependencies are already installed.
+      - name: Install Playwright browsers (main)
+        working-directory: main-branch
+        run: npx playwright install chromium
 
-      - name: Take screenshots of main branch
+      - name: Build main
+        working-directory: main-branch
+        run: npm run build
+
+      - name: Take screenshots of main with the same tests
         run: |
-          # Copy the PR's test file and config to main-branch
           cp e2e/visual.spec.ts main-branch/e2e/visual.spec.ts
           cp playwright.config.ts main-branch/playwright.config.ts
-
           cd main-branch
-          SCREENSHOT_OUTPUT_DIR=../screenshots-main npx playwright test
-        continue-on-error: true
+          npx playwright test e2e/visual.spec.ts
+        env:
+          SCREENSHOT_OUTPUT_DIR: ${{ runner.temp }}/visual-screenshots/main
 
-      - name: Push screenshots to branch
-        run: |
-          SCREENSHOTS_BRANCH="screenshots/pr-${{ github.event.pull_request.number }}"
+      - name: Pack screenshots and captured revisions
+        run: node scripts/pack-screenshots.ts
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
 
-          # Configure git
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          # Create orphan branch for screenshots
-          git checkout --orphan "$SCREENSHOTS_BRANCH"
-          git rm -rf .
-
-          # Create directory structure
-          mkdir -p pr main
-          cp screenshots-pr/*.png pr/ 2>/dev/null || true
-          cp screenshots-main/*.png main/ 2>/dev/null || true
-
-          # Commit and push
-          git add pr/ main/
-          git commit -m "Screenshots for PR #${{ github.event.pull_request.number }}"
-          git push origin "$SCREENSHOTS_BRANCH" --force
-
-      - name: Generate PR comment
-        id: comment
-        run: |
-          PR_NUM="${{ github.event.pull_request.number }}"
-          REPO="${{ github.repository }}"
-          BRANCH="screenshots/pr-${PR_NUM}"
-          BASE_URL="https://raw.githubusercontent.com/${REPO}/${BRANCH}"
-
-          # Generate markdown comment with unique marker for updates
-          cat << HEADER > comment.md
-          <!-- visual-screenshots-comment -->
-          ## Visual Screenshots
-
-          Comparing **main** (left) vs **this PR** (right)
-
-          *Updated: $(date -u '+%Y-%m-%d %H:%M:%S UTC')*
-
-          HEADER
-
-          # Pages and viewports to include
-          PAGES="home about blog-post"
-          VIEWPORTS="desktop tablet mobile mobile-small"
-
-          for page in $PAGES; do
-            echo "<details>" >> comment.md
-            echo "<summary><strong>${page}</strong></summary>" >> comment.md
-            echo "" >> comment.md
-
-            for viewport in $VIEWPORTS; do
-              FILENAME="${page}-${viewport}.png"
-              MAIN_URL="${BASE_URL}/main/${FILENAME}"
-              PR_URL="${BASE_URL}/pr/${FILENAME}"
-
-              echo "#### ${viewport}" >> comment.md
-              echo "| main | PR |" >> comment.md
-              echo "|:----:|:--:|" >> comment.md
-              echo "| ![main](${MAIN_URL}) | ![pr](${PR_URL}) |" >> comment.md
-              echo "" >> comment.md
-            done
-
-            echo "</details>" >> comment.md
-            echo "" >> comment.md
-          done
-
-          echo "comment_file=comment.md" >> $GITHUB_OUTPUT
-
-      - name: Find existing comment
-        uses: peter-evans/find-comment@v3
-        id: find-comment
+      # `archive: false` uploads the single JSON file without a ZIP archive, and
+      # names the artifact after the file (visual-screenshots-<attempt>.json).
+      - name: Upload screenshots for the trusted publisher
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          issue-number: ${{ github.event.pull_request.number }}
-          body-includes: <!-- visual-screenshots-comment -->
-
-      - name: Comment on PR
-        uses: peter-evans/create-or-update-comment@v4
-        with:
-          issue-number: ${{ github.event.pull_request.number }}
-          comment-id: ${{ steps.find-comment.outputs.comment-id }}
-          edit-mode: replace
-          body-path: comment.md
+          path: ${{ runner.temp }}/visual-screenshots-${{ github.run_attempt }}.json
+          archive: false
+          if-no-files-found: error
+          retention-days: 7

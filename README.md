@@ -104,3 +104,9 @@ when a deployment is intended and the target account has been verified.
 
 See [Cloudflare deployment, routing, and rollback](docs/cloudflare.md) before
 changing the Worker, its build settings, or DNS.
+
+## PR screenshots
+
+PR builds upload before/after screenshots as Actions artifacts. A separate trusted
+workflow publishes inline images to a public image repository. See
+[screenshot publishing setup and limits](docs/visual-screenshots.md).
