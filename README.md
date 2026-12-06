@@ -1,5 +1,3 @@
-[![Netlify Status](https://api.netlify.com/api/v1/badges/c01b769a-84f1-4b9b-b0aa-2fe791ab8d30/deploy-status)](https://app.netlify.com/sites/blissful-ardinghelli-dcdc9a/deploys)
-
 # maguro.dev
 
 ## Development
@@ -45,8 +43,8 @@ script runs `astro sync` first. Astro also generates these types when you run
 
 Edit `resume/resume.typ` to update the résumé linked from About at `/resume.pdf`.
 Every Astro build compiles it into the selected output directory after Astro
-finishes: `dist/resume.pdf` for `npm run build` (including Netlify), or
-`dist-cloudflare/resume.pdf` for `npm run build:cloudflare`. These generated files
+finishes: `dist/resume.pdf` for `npm run build`, or
+`dist-cloudflare/resume.pdf` for `npm run build:cloudflare` (production). These generated files
 are ignored. The existing tracked `resume/resume.pdf` is a historical snapshot;
 site builds do not copy it or use it as a fallback, and it does not need updating.
 
@@ -67,8 +65,8 @@ in the local Workers runtime. No hosting build-command changes are required.
 ## Dependency updates
 
 Use npm to change dependencies, and commit `package.json` and
-`package-lock.json` together. Netlify, Cloudflare Workers Builds, and CI all
-install from `package-lock.json`.
+`package-lock.json` together. CI and Cloudflare Workers Builds install from
+`package-lock.json`.
 
 ```console
 npm install <package>
@@ -84,13 +82,13 @@ npx --package=vite-plus@<version> vp migrate --no-interactive
 
 See [Update Vite+](https://viteplus.dev/guide/upgrade-project) for details.
 
-Netlify continues to use the Node.js build configured in `netlify.toml`.
+CI and Workers Builds use Node.js 24.
 
-## Cloudflare migration (parallel with Netlify)
+## Hosting (Cloudflare Workers)
 
-The optional Cloudflare target uses Workers Static Assets. It has no SSR adapter
-or request-time Worker code. Netlify's existing build and deployment stay in place.
-Use Node.js 24 for the Cloudflare tooling:
+The site is served by Cloudflare Workers Static Assets. It has no SSR adapter or
+request-time Worker code. Workers Builds builds and deploys `main`, and publishes
+a preview for every other branch. Use Node.js 24 for the Cloudflare tooling:
 
 ```console
 npm ci
@@ -98,13 +96,14 @@ npm run check:cloudflare
 npm run preview:cloudflare
 ```
 
-Cloudflare output goes to `dist-cloudflare/`; Netlify continues to use `dist/`.
+Cloudflare output goes to `dist-cloudflare/`. `npm run build` still writes
+`dist/` for `npm run preview` and the Playwright visual tests.
 `preview:cloudflare` rebuilds and starts a local Workers emulator, not a remote
 preview. `deploy:cloudflare` rebuilds and **publishes to Cloudflare**; run it only
 when a deployment is intended and the target account has been verified.
 
-See [Cloudflare setup, cutover, and rollback](docs/cloudflare-migration.md) before
-connecting an account, deploying, or changing DNS.
+See [Cloudflare deployment, routing, and rollback](docs/cloudflare.md) before
+changing the Worker, its build settings, or DNS.
 
 ## PR screenshots
 
