@@ -76,32 +76,19 @@ jobs:
         env:
           SCREENSHOT_OUTPUT_DIR: ${{ runner.temp }}/visual-screenshots/main
 
-      - name: Record captured revisions
-        run: |
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          metadata = {
-              "repository": os.environ["GITHUB_REPOSITORY"],
-              "pr": int(os.environ["PR_NUMBER"]),
-              "head_sha": os.environ["HEAD_SHA"],
-              "base_sha": os.environ["BASE_SHA"],
-              "run_id": int(os.environ["GITHUB_RUN_ID"]),
-              "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
-          }
-          path = Path(os.environ["RUNNER_TEMP"]) / "visual-screenshots/metadata.json"
-          path.write_text(json.dumps(metadata))
-          PY
+      - name: Pack screenshots and captured revisions
+        run: node scripts/pack-screenshots.ts
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
 
+      # `archive: false` uploads the single JSON file without a ZIP archive, and
+      # names the artifact after the file (visual-screenshots-<attempt>.json).
       - name: Upload screenshots for the trusted publisher
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: visual-screenshots-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/visual-screenshots/
+          path: ${{ runner.temp }}/visual-screenshots-${{ github.run_attempt }}.json
+          archive: false
           if-no-files-found: error
           retention-days: 7
