@@ -78,6 +78,7 @@ draft: false
 ### Scripts
 
 - **scripts/generate-redirects.ts**: Generates \_redirects file from data JSONs
+- **scripts/pack-screenshots.ts** and **scripts/publish-screenshots.ts**: Pack PR screenshots into one JSON artifact, and publish them from the trusted `main` workflow. The publisher installs no npm dependencies, so it uses only Node.js built-ins. See `docs/visual-screenshots.md`.
 
 ## Important Notes
 
