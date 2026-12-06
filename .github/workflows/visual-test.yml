@@ -57,6 +57,12 @@ jobs:
         working-directory: main-branch
         run: npm ci
 
+      # The base commit can pin a different Playwright version, which needs its
+      # own browser build. The system dependencies are already installed.
+      - name: Install Playwright browsers (main)
+        working-directory: main-branch
+        run: npx playwright install chromium
+
       - name: Build main
         working-directory: main-branch
         run: npm run build
