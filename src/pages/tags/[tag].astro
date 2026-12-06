@@ -42,7 +42,9 @@ function formatDate(date: Date): string {
 >
   <section class="tag-page">
     <header class="tag-header">
-      <a href="/tags/" class="back-link">&larr; All Tags</a>
+      <a href="/tags/" class="back-link">
+        &larr; All Tags
+      </a>
       <h1>{tag}</h1>
       <p class="post-count">
         {posts.length} post{posts.length !== 1 ? "s" : ""}
@@ -50,18 +52,16 @@ function formatDate(date: Date): string {
     </header>
 
     <ul class="post-list">
-      {
-        posts.map((post) => (
-          <li class="post-item">
-            <a href={`/blog/${post.id}/`} class="post-link">
-              <span class="post-title">{post.data.title}</span>
-              <time datetime={post.data.date.toISOString()} class="post-date">
-                {formatDate(post.data.date)}
-              </time>
-            </a>
-          </li>
-        ))
-      }
+      {posts.map((post) => (
+        <li class="post-item">
+          <a href={`/blog/${post.id}/`} class="post-link">
+            <span class="post-title">{post.data.title}</span>
+            <time datetime={post.data.date.toISOString()} class="post-date">
+              {formatDate(post.data.date)}
+            </time>
+          </a>
+        </li>
+      ))}
     </ul>
   </section>
 </BaseLayout>

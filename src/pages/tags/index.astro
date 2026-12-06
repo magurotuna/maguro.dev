@@ -26,22 +26,20 @@ const sortedTags = Array.from(tagCounts.entries()).sort((a, b) => {
 <BaseLayout title="Tags | maguro.dev" description="All tags">
   <section class="tags-page">
     <h1>Tags</h1>
-    {
-      sortedTags.length === 0 ? (
-        <p class="no-tags">No tags yet.</p>
-      ) : (
-        <ul class="tag-list">
-          {sortedTags.map(([tag, count]) => (
-            <li>
-              <a href={`/tags/${slugifyTag(tag)}/`} class="tag-link">
-                <span class="tag-name">{tag}</span>
-                <span class="tag-count">({count})</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )
-    }
+    {sortedTags.length === 0 ? (
+      <p class="no-tags">No tags yet.</p>
+    ) : (
+      <ul class="tag-list">
+        {sortedTags.map(([tag, count]) => (
+          <li>
+            <a href={`/tags/${slugifyTag(tag)}/`} class="tag-link">
+              <span class="tag-name">{tag}</span>
+              <span class="tag-count">({count})</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
   </section>
 </BaseLayout>
 
