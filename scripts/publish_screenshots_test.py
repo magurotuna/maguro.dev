@@ -228,6 +228,13 @@ class ScreenshotTests(unittest.TestCase):
         self.source.runs.append(newer)
         self.assert_no_publication(publisher.Skip)
 
+    def test_newer_run_from_deleted_fork_is_ignored(self):
+        deleted_fork = copy.deepcopy(self.source.run)
+        deleted_fork.update(id=124, head_repository=None)
+        self.source.runs.append(deleted_fork)
+        self.publish()
+        self.assertEqual(len(self.source.writes), 1)
+
     def test_newer_comment_cannot_be_replaced(self):
         self.source.comments = [{
             "id": 2, "user": {"type": "Bot", "login": "github-actions[bot]"},

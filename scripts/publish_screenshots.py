@@ -155,7 +155,8 @@ def current_capture(api, event):
     )
     if any(
         candidate["head_branch"] == run["head_branch"]
-        and candidate["head_repository"]["id"] == source_id
+        # A run from a deleted fork has `head_repository: null`.
+        and (candidate.get("head_repository") or {}).get("id") == source_id
         and (candidate["id"], candidate["run_attempt"]) > (run["id"], run["run_attempt"])
         for candidate in runs
     ):
