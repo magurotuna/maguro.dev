@@ -73,9 +73,11 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
         }
       })();
     </script>
-
     <!-- Twitter widgets.js for embeds -->
-    <script async src="https://platform.twitter.com/widgets.js" charset="utf-8"
+    <script
+      async
+      src="https://platform.twitter.com/widgets.js"
+      charset="utf-8"
     ></script>
   </head>
   <body>
@@ -109,7 +111,6 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
       (window as any).setTheme = setTheme;
       (window as any).toggleTheme = toggleTheme;
     </script>
-
     <!-- Tweet embed rendering -->
     <script>
       function renderTweets(theme: string): void {
@@ -164,12 +165,12 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
         }, 300);
       });
     </script>
-
     <!-- Cloudflare Web Analytics -->
     <script
       defer
       src="https://static.cloudflareinsights.com/beacon.min.js"
       data-cf-beacon='{"token": "be8e841bfae443d2b4bb7edbdd5357bc"}'
-    ></script><!-- End Cloudflare Web Analytics -->
+    ></script>
+    <!-- End Cloudflare Web Analytics -->
   </body>
 </html>

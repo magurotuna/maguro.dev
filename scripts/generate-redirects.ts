@@ -8,7 +8,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import matter from "gray-matter";
 
-// Import slugify function with its explicit TypeScript extension for Deno.
+// Import slugify function with its explicit TypeScript extension.
 const slugifyTagModule = await import("../src/utils/slugify.ts");
 const { slugifyTag } = slugifyTagModule;
 

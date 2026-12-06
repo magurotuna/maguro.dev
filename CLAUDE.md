@@ -14,6 +14,17 @@ This is a personal blog/website built with [Astro](https://astro.build/), a mode
 - **Build the site**: `npm run build` (generates redirects then builds)
 - **Local development server**: `npm run dev` (auto-reloads on changes)
 
+### Toolchain (Vite+)
+
+The project uses [Vite+](https://viteplus.dev/) (`vp`) from the `vite-plus` devDependency. If `vp` is not on `PATH`, use `npx vp`. Docs are in `node_modules/vite-plus/docs`.
+
+- **Format, lint, and type check**: `vp run check` (runs `astro sync`, then `vp check` with Oxfmt, Oxlint, and type checks)
+- **Fix formatting and lint**: `vp check --fix`
+- **Tests**: `npm run check:cloudflare` (builds `dist-cloudflare/`, then runs `vp test run`). The routing tests need that build.
+- **Run a TypeScript script**: `vpx scripts/<file>.ts`. Do not add `tsx` or `ts-node`.
+- Use `vp run dev` and `vp run build`, not `vp dev` or `vp build`. The built-in commands start plain Vite, not Astro.
+- Import test APIs from `vite-plus/test`, not `vitest`.
+
 ### Common Tasks
 
 - **Create a new blog post**: Add a new `.mdx` file in `src/content/blog/` with YAML frontmatter
@@ -45,6 +56,7 @@ draft: false
 ### Key Configuration
 
 - **astro.config.mjs**: Main Astro configuration (integrations, markdown plugins)
+- **vite.config.ts**: Vite+ settings for `vp fmt`, `vp lint`, and `vp test` (not the site build)
 - **wrangler.jsonc**: Cloudflare Workers configuration (static assets from `dist-cloudflare/`)
 - **tsconfig.json**: TypeScript configuration
 - **src/content/config.ts**: Content collection schema definition

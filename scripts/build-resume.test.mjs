@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vite-plus/test";
 import { buildResume, typstRelease } from "./build-resume.mjs";
 
 test("rebuilds from source, is reproducible, and removes stale PDFs on compile failure", async () => {

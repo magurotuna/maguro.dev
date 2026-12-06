@@ -14,9 +14,8 @@
       {
         devShells.default = pkgs.mkShell {
           buildInputs = with pkgs; [
-            deno
-
-            # npm is retained for package-lock.json maintenance and Workers Builds parity.
+            # Node.js and npm. The Vite+ CLI (`vp`) comes from the `vite-plus`
+            # devDependency, so run it with `npx vp`.
             nodejs_24
 
             # For Playwright tests (browser automation)
@@ -26,9 +25,9 @@
 
           shellHook = ''
             echo "maguro.dev development environment"
-            echo "Deno: $(deno --version | head -n 1)"
+            echo "Node.js: $(node --version)"
             echo ""
-            echo "Run 'deno install' to install dependencies"
+            echo "Run 'npm ci' to install dependencies"
           '';
         };
       }
