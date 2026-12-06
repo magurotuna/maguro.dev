@@ -5,8 +5,7 @@
  * only Node.js built-ins.
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import path from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { crc32, inflateSync } from "node:zlib";
 import { bundleName, FILES, PAGES, VIEWPORTS } from "./screenshot-files.ts";
@@ -342,6 +341,9 @@ export async function currentCapture(
     `/repos/${SOURCE}/actions/workflows/${workflow.id}/runs?${query}`,
     "workflow_runs",
   );
+  for (const candidate of runs) {
+    ensure(isId(candidate.id) && isId(candidate.run_attempt), "Invalid run ID");
+  }
   const newer = runs.some(
     (candidate) =>
       candidate.head_branch === run.head_branch &&
@@ -673,6 +675,7 @@ async function findComment(
       comment.body.startsWith(`${MARKER}\n`),
   );
   for (const comment of matches) {
+    ensure(isId(comment.id), "Invalid comment ID");
     const match = RUN_MARKER.exec(comment.body);
     ensure(match, "Existing publisher comment lacks run metadata");
     // BigInt keeps precision for any number of digits.
@@ -806,7 +809,9 @@ async function main(): Promise<number> {
 
 if (
   process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+  // Node.js resolves symlinks in the path of the main module, so compare real
+  // paths. Otherwise a symlinked path would skip main() and exit with code 0.
+  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   process.exitCode = await main();
 }

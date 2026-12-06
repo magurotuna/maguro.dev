@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -347,6 +354,35 @@ describe("publish", () => {
     }
   });
 
+  test("a listed run or a publisher comment without an ID fails closed", async () => {
+    // Without the ID checks, these entries would not count as newer, and the
+    // publisher would continue.
+    for (const change of [
+      () => {
+        const candidate = clone(source.run);
+        delete candidate.id;
+        source.runs.push(candidate);
+      },
+      () => {
+        const candidate = clone(source.run);
+        delete candidate.run_attempt;
+        source.runs.push(candidate);
+      },
+      () => {
+        source.comments = [
+          {
+            user: { type: "Bot", login: "github-actions[bot]" },
+            body: `${MARKER}\n<!-- capture-run:122:1 -->`,
+          },
+        ];
+      },
+    ]) {
+      setUp();
+      change();
+      await assertNoPublication(ValidationError);
+    }
+  });
+
   test("a newer pending run suppresses an older success", async () => {
     setUp();
     source.runs.push({
@@ -375,6 +411,46 @@ describe("publish", () => {
       },
     ];
     await assertNoPublication(Skip);
+  });
+
+  test("a newer capture updates the latest publisher comment", async () => {
+    setUp();
+    const user = { type: "Bot", login: "github-actions[bot]" };
+    source.comments = [
+      { id: 5, user, body: `${MARKER}\n<!-- capture-run:122:2 -->\nOld` },
+      { id: 3, user, body: `${MARKER}\n<!-- capture-run:121:1 -->\nOld` },
+    ];
+    await run();
+    assert.equal(source.writes.length, 1);
+    const [apiPath, method, body] = source.writes[0];
+    assert.equal(method, "PATCH");
+    assert.equal(apiPath, `/repos/${SOURCE}/issues/comments/5`);
+    assert.ok(body.body.includes("<!-- capture-run:123:1 -->"));
+  });
+
+  test("an existing ref with the same images completes a failed ref creation", async () => {
+    for (const created of [true, false]) {
+      setUp();
+      const request = images.request.bind(images);
+      images.request = async (apiPath, method, body) => {
+        if (method === "POST" && apiPath.endsWith("/git/refs")) {
+          images.writes.push([apiPath, method, body]);
+          // An earlier attempt created the ref, but its response was lost.
+          if (created) images.ref = body.sha;
+          throw new APIError(422);
+        }
+        return request(apiPath, method, body);
+      };
+      if (created) {
+        await run();
+        assert.equal(source.writes.length, 1);
+        assert.equal(source.writes[0][1], "POST");
+        assert.ok(source.writes[0][2].body.includes(COMMIT));
+      } else {
+        await assert.rejects(run(), /Failed to create image ref/);
+        assert.deepEqual(source.writes, []);
+      }
+    }
   });
 
   test("a marker comment from a user is ignored", async () => {
@@ -508,8 +584,16 @@ describe("validateBundle", () => {
         data.slice(0, 40),
       );
     }
-    const invalidUtf8 = Buffer.concat([bundle(), Buffer.from([0xff])]);
-    assert.throws(() => validateBundle(invalidUtf8, CAPTURE), ValidationError);
+    // Put invalid UTF-8 inside a string value. A lenient decoder would change
+    // it to U+FFFD and parse the JSON, so only fatal decoding gives this error.
+    const data = bundle();
+    const index = data.indexOf(SOURCE) + SOURCE.length;
+    const invalidUtf8 = Buffer.concat([
+      data.subarray(0, index),
+      Buffer.from([0xff]),
+      data.subarray(index),
+    ]);
+    assert.throws(() => validateBundle(invalidUtf8, CAPTURE), /not valid JSON/);
   });
 
   test("forged metadata cannot choose the PR, run, or revision", () => {
@@ -560,32 +644,36 @@ describe("validateBundle", () => {
 
   test("the bundle that pack-screenshots.ts writes passes validation", () => {
     const temp = mkdtempSync(path.join(tmpdir(), "screenshots-"));
-    for (const name of FILES) {
-      mkdirSync(path.join(temp, "visual-screenshots", path.dirname(name)), {
-        recursive: true,
-      });
-      writeFileSync(path.join(temp, "visual-screenshots", name), png());
-    }
-    const result = spawnSync(
-      process.execPath,
-      ["scripts/pack-screenshots.ts"],
-      {
-        encoding: "utf8",
-        env: {
-          PATH: process.env.PATH,
-          RUNNER_TEMP: temp,
-          GITHUB_REPOSITORY: SOURCE,
-          PR_NUMBER: "161",
-          HEAD_SHA: HEAD,
-          BASE_SHA: BASE,
-          GITHUB_RUN_ID: "123",
-          GITHUB_RUN_ATTEMPT: "1",
+    try {
+      for (const name of FILES) {
+        mkdirSync(path.join(temp, "visual-screenshots", path.dirname(name)), {
+          recursive: true,
+        });
+        writeFileSync(path.join(temp, "visual-screenshots", name), png());
+      }
+      const result = spawnSync(
+        process.execPath,
+        ["scripts/pack-screenshots.ts"],
+        {
+          encoding: "utf8",
+          env: {
+            PATH: process.env.PATH,
+            RUNNER_TEMP: temp,
+            GITHUB_REPOSITORY: SOURCE,
+            PR_NUMBER: "161",
+            HEAD_SHA: HEAD,
+            BASE_SHA: BASE,
+            GITHUB_RUN_ID: "123",
+            GITHUB_RUN_ATTEMPT: "1",
+          },
         },
-      },
-    );
-    assert.equal(result.status, 0, result.stderr);
-    const data = readFileSync(path.join(temp, "visual-screenshots-1.json"));
-    assert.equal(validateBundle(data, CAPTURE).size, 24);
+      );
+      assert.equal(result.status, 0, result.stderr);
+      const data = readFileSync(path.join(temp, "visual-screenshots-1.json"));
+      assert.equal(validateBundle(data, CAPTURE).size, 24);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
   });
 });
 
@@ -595,8 +683,9 @@ describe("validatePng", () => {
   });
 
   test("corrupt images and decompression bombs are rejected", () => {
+    // Change only the last CRC byte of IEND. The chunk is otherwise valid.
     const badChecksum = Buffer.from(png());
-    badChecksum[badChecksum.length - 5] ^= 1;
+    badChecksum[badChecksum.length - 1] ^= 1;
     const trailingZlibData = Buffer.concat([
       deflateSync(Buffer.from([0, 255, 0, 0, 255])),
       Buffer.from("junk"),
@@ -699,20 +788,30 @@ describe("GitHub transport", () => {
   });
 });
 
-test("the publisher starts under plain Node.js and refuses an untrusted ref", () => {
-  // CI never runs the publisher itself, because it runs only on main after a
-  // capture. This checks that Node.js can load it without dependencies.
-  const result = spawnSync(
-    process.execPath,
-    ["scripts/publish-screenshots.ts"],
-    {
-      encoding: "utf8",
-      env: { PATH: process.env.PATH },
-    },
-  );
+function startPublisher(scriptPath) {
+  const result = spawnSync(process.execPath, [scriptPath], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH },
+  });
   assert.equal(result.status, 1, result.stderr);
   assert.match(
     result.stderr,
     /Publisher must run on the trusted main workflow_run ref/,
   );
+}
+
+test("the publisher starts under plain Node.js and refuses an untrusted ref", () => {
+  // CI never runs the publisher itself, because it runs only on main after a
+  // capture. This checks that Node.js can load it without dependencies.
+  startPublisher("scripts/publish-screenshots.ts");
+});
+
+test("the publisher also starts from a symlinked path", () => {
+  const temp = mkdtempSync(path.join(tmpdir(), "publisher-"));
+  try {
+    symlinkSync(path.resolve("scripts"), path.join(temp, "scripts"));
+    startPublisher(path.join(temp, "scripts", "publish-screenshots.ts"));
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
 });
