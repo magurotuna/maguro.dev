@@ -7,21 +7,25 @@ on:
     branches: [main]
 
 jobs:
-  format:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: 24
-          cache: "npm"
+          node-version: "24"
+          cache: true
+          run-install: |
+            - args: ["--frozen-lockfile"]
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Check formatting, lint, and types
+        run: vp run check
+        env:
+          ASTRO_TELEMETRY_DISABLED: "1"
 
-      - name: Check formatting
-        run: npm run format:check
+      - name: Check link card cache
+        run: vp run check:link-cards
 
   screenshot-publisher:
     runs-on: ubuntu-latest
@@ -40,16 +44,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: 24
-          cache: "npm"
-
-      - name: Install dependencies
-        run: npm ci
+          node-version: "24"
+          cache: true
+          run-install: |
+            - args: ["--frozen-lockfile"]
 
       - name: Check Cloudflare build and local routing
-        run: npm run check:cloudflare
+        run: vp run check:cloudflare
         env:
           ASTRO_TELEMETRY_DISABLED: "1"
           WRANGLER_SEND_METRICS: "false"

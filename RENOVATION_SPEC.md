@@ -428,7 +428,9 @@ Note: Pagefind indexing is handled by `astro-pagefind` integration, not a separa
     ```
 
     ```astro
-    <!-- BaseLayout.astro (global, once) — NOT in Tweet.astro to avoid duplication --><!-- Script runs after DOM ready (Astro bundled scripts default behavior) --><!-- Place at end of body, NOT in head, to ensure .tweet-container nodes exist -->
+    <!-- BaseLayout.astro (global, once) — NOT in Tweet.astro to avoid duplication -->
+    <!-- Script runs after DOM ready (Astro bundled scripts default behavior) -->
+    <!-- Place at end of body, NOT in head, to ensure .tweet-container nodes exist -->
     <script>
       // Helper function to render tweets with current theme
       function renderTweets(theme) {
@@ -572,7 +574,7 @@ Note: Pagefind indexing is handled by `astro-pagefind` integration, not a separa
         ```toml
         # netlify.toml
         [build]
-          command = "npm run link-cards:strict && npm run build"
+        command = "npm run link-cards:strict && npm run build"
         ```
       - This ensures every deploy validates cache, regardless of CI pipeline
       - GitHub Actions `link-cards:strict` is optional additional check

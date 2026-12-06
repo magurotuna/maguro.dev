@@ -4,24 +4,42 @@
 
 ## Development
 
-Enter the Nix development environment and install the npm dependencies with
-Deno:
+This project uses [Vite+](https://viteplus.dev/), the VoidZero toolchain. The
+`vite-plus` devDependency provides the `vp` CLI. Astro runs on the Vite build
+that Vite+ ships, through the `vite` override in `package.json`.
+
+Enter the Nix development environment and install the dependencies with npm:
 
 ```console
 direnv allow
-deno install
+npm ci
 ```
 
-Run the tasks declared in `package.json` through Deno:
+If you do not install the global `vp` CLI, run the local CLI with `npx vp`.
+Run the `package.json` scripts with `vp run` or `npm run`:
 
 ```console
-deno task dev
-deno task build
-deno task format:check
+vp run dev
+vp run build
 ```
 
-`package.json` is the source of truth for dependencies and tasks. Deno supports
-it directly, so this project does not need a `deno.json` file.
+The site uses Astro's own commands, so `vp dev` and `vp build` (the Vite+
+built-in commands) do not start or build it. Use the `dev` and `build` scripts
+instead.
+
+Check and test your changes with these commands:
+
+| Command                 | What it does                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------------- |
+| `vp run check`          | Runs `astro sync`, then `vp check`: Oxfmt formatting, Oxlint linting, and type checks. |
+| `vp check --fix`        | Formats files and applies safe lint fixes.                                             |
+| `vp fmt`                | Formats files with Oxfmt, including `.astro` files.                                    |
+| `vp test`               | Runs the Vitest tests in `scripts/`. Run `npm run build:cloudflare` first.             |
+| `vpx scripts/<file>.ts` | Runs a TypeScript script.                                                              |
+
+`vp check` needs the types that `astro sync` generates in `.astro/`. The `check`
+script runs `astro sync` first. Astro also generates these types when you run
+`vp run dev` or `vp run build`.
 
 ## Résumé PDF
 
@@ -48,32 +66,25 @@ in the local Workers runtime. No hosting build-command changes are required.
 
 ## Dependency updates
 
-This project keeps two lockfiles because local development and Netlify use
-different package managers:
-
-- `deno.lock` is used by Deno locally.
-- `package-lock.json` is used by npm on Netlify.
-
-Use npm to change `package.json` and `package-lock.json`, then update
-`deno.lock` from the resulting manifest:
+Use npm to change dependencies, and commit `package.json` and
+`package-lock.json` together. Netlify, Cloudflare Workers Builds, and CI all
+install from `package-lock.json`.
 
 ```console
 npm install <package>
-deno install
+npm uninstall <package>
 ```
 
-For removals, follow the same order:
+Update `vite-plus` and the `vite` override together, because they must match.
+Run the migrator of the target version, and replace `<version>` with that version:
 
 ```console
-npm uninstall <package>
-deno install
+npx --package=vite-plus@<version> vp migrate --no-interactive
 ```
 
-Commit `package.json`, `package-lock.json`, and `deno.lock` together whenever a
-dependency changes. Use `deno ci` for a clean, lockfile-strict local install.
+See [Update Vite+](https://viteplus.dev/guide/upgrade-project) for details.
 
-Netlify continues to use the Node.js build configured in `netlify.toml`; the
-same `package.json` scripts remain compatible with both runtimes.
+Netlify continues to use the Node.js build configured in `netlify.toml`.
 
 ## Cloudflare migration (parallel with Netlify)
 

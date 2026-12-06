@@ -1,18 +1,18 @@
 /* CSS Variables for theming */
 :root {
   /* Light mode (default) */
-  --color-bg: #fafafa;
-  --color-bg-secondary: #f5f5f5;
-  --color-text: #1a1a1a;
-  --color-text-secondary: #4a4a4a;
+  --color-bg: #ffffff;
+  --color-bg-secondary: #f7fafc;
+  --color-text: #242a31;
+  --color-text-secondary: #696f73;
   --color-accent: #c05b4d;
   --color-accent-hover: #a84d41;
-  --color-border: #e0e0e0;
-  --color-code-bg: #e8e8e8;
+  --color-border: #e6e8e9;
+  --color-code-bg: #f1f6f9;
 
   /* Elevation (floating surfaces like popovers) */
   --color-bg-elevated: #ffffff;
-  --shadow-popover: 0 4px 16px rgb(0 0 0 / 18%);
+  --shadow-popover: 0 4px 16px rgb(3 10 18 / 12%);
 
   /* Typography */
   --font-sans:
@@ -35,7 +35,7 @@
 [data-theme="dark"] {
   --color-bg: #333333;
   --color-bg-secondary: #444444;
-  --color-text: #f0f0f0;
+  --color-text: #d6d6d6;
   --color-text-secondary: #bbbbbb;
   --color-accent: #e07a6c;
   --color-accent-hover: #f08a7c;
@@ -164,6 +164,108 @@ a[target="_blank"]:not(.icon-link):not(.link-card):not(.share-button):not(
   mask-size: contain;
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3Cpolyline points='15 3 21 3 21 9'/%3E%3Cline x1='10' y1='14' x2='21' y2='3'/%3E%3C/svg%3E");
   -webkit-mask-size: contain;
+}
+
+/* Link card (LinkCard.astro and rehype-link-card) */
+.link-card {
+  display: flex;
+  flex-direction: row;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow: hidden;
+  text-decoration: none;
+  color: inherit;
+  margin: var(--spacing-unit) 0;
+  transition: border-color 0.2s ease;
+}
+
+.link-card:hover {
+  border-color: var(--color-accent);
+  text-decoration: none;
+}
+
+/*
+ * OG images often carry their own text, so the image gets enough width for
+ * that text to stay readable (a small thumbnail squashes it).
+ */
+.link-card-image {
+  flex-shrink: 0;
+  align-self: center;
+  width: min(320px, 42%);
+}
+
+.link-card-image img {
+  display: block;
+  width: 100%;
+  /* OG images are usually 1200x630 */
+  aspect-ratio: 1200 / 630;
+  object-fit: cover;
+}
+
+.link-card-content {
+  flex: 1;
+  padding: var(--spacing-unit);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.link-card-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  margin-bottom: calc(var(--spacing-unit) * 0.25);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.link-card-description {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+  margin-bottom: calc(var(--spacing-unit) * 0.25);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.link-card-domain {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 480px) {
+  .link-card {
+    flex-direction: column;
+  }
+
+  .link-card-image {
+    width: 100%;
+  }
+}
+
+/* Tweet embed (Tweet.astro and rehype-link-card) */
+.tweet-container {
+  margin: var(--spacing-unit) 0;
+}
+
+.tweet-embed:empty::after {
+  content: "Loading tweet...";
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+}
+
+.tweet-container .tweet-error {
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  font-style: italic;
 }
 
 /* Code */
