@@ -91,6 +91,15 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     <section class="history">
       <h2>Talks</h2>
       <ul>
+        {
+          /* The maguro-dev-talks Worker serves /talks/* through a route on maguro.dev, so this path is not in this site's build. */
+        }
+        <li>
+          <a href="/talks/2026/funabashi-dev-07/"
+            >new Array(3) と [,,,] から覗く JavaScript の世界</a
+          >
+          <span class="role">Funabashi.dev #7</span>
+        </li>
         <li>
           <a
             href="https://2026.tskaigi.org/talks/2"
