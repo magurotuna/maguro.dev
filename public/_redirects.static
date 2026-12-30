@@ -21,3 +21,7 @@
 /vim-polyglot-for-highlight  https://archive.maguro.dev/vim-polyglot-for-highlight/  301!
 /vim-polyglot-for-highlight/  https://archive.maguro.dev/vim-polyglot-for-highlight/  301!
 /vim-polyglot-for-highlight/*  https://archive.maguro.dev/vim-polyglot-for-highlight/:splat  301!
+
+# Renamed posts
+/blog/best-buy-2026  /blog/best-purchases-2026/  301
+/blog/best-buy-2026/  /blog/best-purchases-2026/  301
