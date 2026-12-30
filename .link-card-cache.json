@@ -12,5 +12,12 @@
     "image": "/link-card-images/212e9120a76a6fc2.webp",
     "imageSource": "https://deno.com/blog/cloudflare/deno-cf-balanced-og.webp",
     "fetchedAt": "2026-10-09T14:11:37.578Z"
+  },
+  "https://jetkvm.com/jetkvm-mini": {
+    "title": "JetKVM Mini - A KVM for every computer",
+    "description": "JetKVM Mini is a KVM over IP the size of a matchbox. It does the job of a JetKVM from $33 per unit, with Ethernet or a 2.4 and 5 GHz radio, on open-source firmware.",
+    "image": "/link-card-images/124d9e4dd7d1b170.webp",
+    "imageSource": "https://jetkvm.com/assets/jetkvm-mini-QtsIuTYe.jpeg",
+    "fetchedAt": "2026-12-30T03:09:31.099Z"
   }
 }
