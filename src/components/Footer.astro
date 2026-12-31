@@ -39,10 +39,15 @@ const currentYear = new Date().getFullYear();
         <Icon name="lucide:linkedin" size={18} />
       </a>
     </nav>
-    <p class="disclaimer">
-      Opinions and views expressed are solely my own and do not represent those
-      of my employer.
-    </p>
+    <div class="disclaimers">
+      <p class="disclaimer">
+        Opinions and views expressed are solely my own and do not represent
+        those of my employer.
+      </p>
+      <p class="disclaimer">
+        Amazonのアソシエイトとして、maguro.devは適格販売により収入を得ています。
+      </p>
+    </div>
   </div>
 </footer>
 
@@ -70,8 +75,14 @@ const currentYear = new Date().getFullYear();
     margin: 0;
   }
 
-  .disclaimer {
+  .disclaimers {
     width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .disclaimer {
     color: var(--color-text-secondary);
     font-size: 0.8rem;
     margin: 0;
