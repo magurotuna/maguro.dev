@@ -13,11 +13,25 @@
     "imageSource": "https://deno.com/blog/cloudflare/deno-cf-balanced-og.webp",
     "fetchedAt": "2026-10-09T14:11:37.578Z"
   },
+  "https://github.com/magurotuna/vitest-pool-fastforks": {
+    "title": "GitHub - magurotuna/vitest-pool-fastforks: A Vitest pool that isolates test files like forks, with a new Node.js environment per file in reused child processes (experimental)",
+    "description": "A Vitest pool that isolates test files like forks, with a new Node.js environment per file in reused child processes (experimental) - magurotuna/vitest-pool-fastforks",
+    "image": "/link-card-images/732a6322a78019e6.webp",
+    "imageSource": "https://opengraph.githubassets.com/3212289aeb0a46a848db11311642d063c445f03db5b1d93488e38e2bfbf109a2/magurotuna/vitest-pool-fastforks",
+    "fetchedAt": "2027-01-01T20:29:56.828Z"
+  },
   "https://jetkvm.com/jetkvm-mini": {
     "title": "JetKVM Mini - A KVM for every computer",
     "description": "JetKVM Mini is a KVM over IP the size of a matchbox. It does the job of a JetKVM from $33 per unit, with Ethernet or a 2.4 and 5 GHz radio, on open-source firmware.",
     "image": "/link-card-images/124d9e4dd7d1b170.webp",
     "imageSource": "https://jetkvm.com/assets/jetkvm-mini-QtsIuTYe.jpeg",
     "fetchedAt": "2026-12-30T03:09:31.099Z"
+  },
+  "https://vitest.dev/guide/improving-performance": {
+    "title": "Vitest",
+    "description": "Next generation testing framework powered by Vite",
+    "image": "/link-card-images/ee1f499af23be909.webp",
+    "imageSource": "https://vitest.dev/og.jpg",
+    "fetchedAt": "2027-01-01T20:29:53.906Z"
   }
 }
