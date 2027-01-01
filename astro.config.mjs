@@ -15,6 +15,7 @@ import rehypeExternalLinkFavicon from "./src/plugins/rehype-external-link-favico
 import rehypeLinkCard, {
   linkCardIntegration,
 } from "./src/plugins/rehype-link-card.ts";
+import rehypeTableWrapper from "./src/plugins/rehype-table-wrapper.ts";
 import resumePdf from "./scripts/build-resume.mjs";
 
 export default defineConfig({
@@ -76,6 +77,7 @@ export default defineConfig({
           },
         ],
         rehypeExternalLinkFavicon,
+        rehypeTableWrapper,
       ],
     }),
   },
