@@ -81,7 +81,7 @@ https://vitest.dev/guide/improving-performance
 
 意外と盲点かもしれませんが、ちゃんと最新のVitestバージョンを使っていますか？2027年1月2日現在の最新バージョンは v5.1.2 です。まだv4を使っていたりしませんか？
 
-Vitestは高速化に関する改善も日々行われています。バージョンを上げただけで得られる高速化（`fsModuleCache` のデフォルト有効化や Browser Mode のキャッシュ再利用など）もありますし、遅い原因を調べるための診断機能やヒント（`Duration` の内訳表示や後述の `vitest doctor`）も充実してきています。さらに `--since-last-run` や v5.2 で入る予定の `experimental.bundledDev` のように、高速化に役立つ新しいオプションも増えています。まずはバージョンを上げてみてください。
+Vitestは高速化に関する改善も日々行われています。バージョンを上げただけで得られる高速化（`fsModuleCache` のデフォルト有効化や Browser Mode のキャッシュ再利用など）もありますし、遅い原因を調べるための診断機能やヒント（`Duration` の内訳表示や後述の `vitest doctor`）も充実してきています。さらに `--since-last-run` や v5.2 で対応予定の Full Bundle Mode（Vite の `experimental.bundledDev`）のように、高速化に役立つ新しいオプションも増えています。まずはバージョンを上げてみてください。
 
 ### 2. Node.jsを最新LTSバージョンにする
 
@@ -97,25 +97,27 @@ Vitest 5 以降に [`vitest doctor`](https://vitest.dev/guide/cli#vitest-doctor)
 
 これを使うと、現在の設定を基準にして、Vitestの数多ある設定をいろいろ調整しながら実際にテストスイートを実行し、試した候補の中からテストが通って速くなる推奨設定を提案してくれます。
 
-実際に [`zustand`](https://github.com/pmndrs/zustand) に対して `vitest doctor` を実行すると、以下のような結果が出ます。
+実際に [`jotai`](https://github.com/pmndrs/jotai) に対して `vitest doctor` を実行すると、以下のような結果が出ます。
 
 ```text
 Results (min of 3 runs each)
 
-  baseline (pool: forks · isolate: true)         1.14s
-  pool: 'threads'                                1.15s (+1%)
-  pool: 'vmThreads'                              failed
-  pool: 'vmForks'                                failed
-  environment: 'happy-dom'                       0.88s (-23%)
-  isolate: false                                 1.14s (±0%)
-  maxWorkers: 7 (with environment: 'happy-dom')  1.04s (-9%)
+  baseline (pool: forks · isolate: true)  4.00s
+  pool: 'threads'                         4.07s (+2%)
+  pool: 'vmThreads'                       2.86s (-29%)
+  pool: 'vmForks'                         2.06s (-48%)
+  isolate: false                          failed
+  maxWorkers: 7 (with pool: 'vmForks')    1.72s (-57%)
+  maxWorkers: 3 (with pool: 'vmForks')    2.19s (-45%)
 
-Recommendation: environment: 'happy-dom' (-23%)
+Recommendation: pool: 'vmForks' + maxWorkers: 7 (-57%)
 ```
 
-最後の行にあるとおり、`environment: 'happy-dom'` にすると23%速くなる、というのが推奨されます。
+最後の行にあるとおり、`pool: 'vmForks'` と `maxWorkers: 7` の組み合わせで57%速くなる、と提案してくれます。
 
-機械的な測定なので、常に最適な設定を提案してくれるわけではありませんが、ベターな設定を手軽に探すという目的で役立ちます。
+ただ、`vitest doctor` にも限界はあります。たとえば [`zustand`](https://github.com/pmndrs/zustand)（`jsdom` を使用）に対してそのまま実行すると、どの候補も速くならず「現状維持（`keep the current configuration`）」と判定されてしまいます。ところが手動で `happy-dom` を入れて試すと 23% 速くなります。`vitest doctor` は新しいパッケージを勝手にはインストールしない設計になっているため、未導入のパッケージで速くなるケースまでは拾えません。
+
+ここからは、`vitest doctor` だけでは拾いきれない点も含めて、具体的なチェック項目を順番に見ていきましょう。
 
 ### 4. DOM環境を見直す
 
@@ -157,10 +159,10 @@ export default defineConfig({
 
 隔離しないだけでかなり速くなります。ただ、「テストファイルをまたいで状態が共有される」というところを意識したテストの書き方になっていないと、予期せぬテスト失敗につながることも実際には多いはずです。
 
-たとえば Vuetify で `isolate: false` を試すと、別ファイルから漏れたフェイクタイマーなどの影響でタイムアウト失敗します。しかもファイル順によって結果が変わり、シャッフル実行すると5シード中4回失敗しました（逆に言えば、たまたま1回は通ってしまいます）。導入するときは以下のようにファイル順をシャッフルして複数回確認するのがおすすめです。
+たとえば Vuetify で `isolate: false` を試すと、別ファイルから漏れたフェイクタイマーなどの影響でタイムアウト失敗します。しかもファイル順によって結果が変わり、シャッフル実行すると5シード中4回失敗しました（逆に言えば、たまたま1回は通ってしまいます）。導入するときは、以下のように `--maxWorkers=1` で全ファイルを 1 ワーカーに集めたうえで、ファイル順をシャッフルして複数回確認するのがおすすめです。
 
 ```bash
-vitest run --no-isolate --sequence.shuffle.files --sequence.seed=42
+vitest run --no-isolate --sequence.shuffle.files --maxWorkers=1
 ```
 
 ### 6. `pool` を変える（`threads` / `vmThreads` / `vmForks`）
@@ -182,17 +184,19 @@ https://github.com/magurotuna/vitest-pool-fastforks
 
 ### 8. `NODE_COMPILE_CACHE` を有効化
 
-Node.js の `NODE_COMPILE_CACHE` を使うことで、Node.jsがプログラムを読み込んだときに行われるバイトコードへのコンパイル処理を省略できるようになります。複数回 `vitest run` を実行する場合（ローカルとか）で有効です。
+Node.js の `NODE_COMPILE_CACHE` を使うことで、Node.jsがプログラムを読み込んだときに行われるバイトコードへのコンパイル処理を省略できるようになります。主に Linux 環境で、複数回 `vitest run` を実行する場合（ローカルやキャッシュを永続化できる CI など）に有効です。
 
 ```bash
-NODE_COMPILE_CACHE=.cache/node-compile-cache vitest run
+NODE_COMPILE_CACHE=node_modules/.cache/node-compile-cache vitest run
 ```
+
+なお、macOS や Windows では手動で有効化するとかえって遅くなることがあるほか、v8 カバレッジ（`--coverage` のデフォルト）有効時はワーカー側で無効化されます。
 
 1回の `vitest run` でもこのコンパイルキャッシュが有効になる場面があります。例えばテストファイルが100個あるようなリポジトリです。かなり大雑把に言うと、1個目のテストファイルのときにコンパイルキャッシュを書き出すことで、残り99個がこのキャッシュを活用することができます。つまり、毎回まっさらな環境で実行されるCI上でも高速化されます。
 
 ここで朗報です。`NODE_COMPILE_CACHE` による高速化が見込めそうな場合は自動で有効化するPR（[vitest-dev/vitest#12135](https://github.com/vitest-dev/vitest/pull/12135)）を出してマージ済みです。Vitest 5.2 でリリース予定なので、次のマイナーバージョンから勝手に恩恵が受けられるようになると思います。
 
-裏話なのですが、この自動有効化は Linux でのみ行うようにしています。macOS だとなぜかコンパイルキャッシュ有効化によって遅くなる現象が確認されたからです。さらに調査してみると、Node.js のコンパイルキャッシュはモジュールごとに別ファイルを作る仕組みになっており、macOS では大量の小さなファイルを複数プロセスから並行して開いたり作成したりすると、カーネル内（`Sandbox.kext` のパス照合やロックなど）のコストが急増することがわかりました。Node.js 側ではキャッシュを 1 ファイルにまとめる pack 方式の PR（[nodejs/node#67707](https://github.com/nodejs/node/pull/67707)）も進んでいるので、macOS での本格的な改善はそこに期待しています。
+裏話なのですが、この自動有効化は Linux でのみ行うようにしています。macOS だとなぜかコンパイルキャッシュ有効化によって遅くなる現象が確認されたからです。さらに調査してみると、Node.js のコンパイルキャッシュはモジュールごとに別ファイルを作る仕組みになっており、macOS では大量の小さなファイルを複数プロセスから並行して開いたり作成したりすると、カーネル内（`Sandbox.kext` のパス照合やロックなど）のコストが急増することがわかりました。Node.js 側ではキャッシュをまとめる pack 方式の PR（[nodejs/node#67707](https://github.com/nodejs/node/pull/67707)）も進んでいるので、macOS や Windows での本格的な改善はそこに期待しています。
 
 ## 実際にやってみた
 
@@ -205,13 +209,12 @@ NODE_COMPILE_CACHE=.cache/node-compile-cache vitest run
 | [Chakra UI](https://github.com/chakra-ui/chakra-ui)                | `vmForks`               |  12.69s → 7.41s (−42%) |
 | [Vuetify](https://github.com/vuetifyjs/vuetify)                    | `fastForks()`           |   7.46s → 4.71s (−37%) |
 | [Jotai](https://github.com/pmndrs/jotai)                           | `vmForks` + `happy-dom` |   4.08s → 1.73s (−58%) |
-| [React Query](https://github.com/TanStack/query)                   | `happy-dom`             |   2.53s → 1.78s (−30%) |
 
 1 つの手法が万能というわけではなく、プロジェクトの性質によって効く設定と通る設定がはっきり分かれます。
 
 - `isolate: false` が安全に通る純粋なユニットテスト群（Valibot）では、ファイルごとの環境初期化が丸ごと消えるため 15.39 秒 → 1.77 秒（−88%）と桁違いに速くなります。一方で、もともと隔離前提で書かれているリポジトリ（Vuetify・Chakra UI・Jotai・Material UI など）では、そのまま `isolate: false` にすると失敗や順序依存の漏れが出るケースが多く見られました。
 - `vmForks` / `vmThreads` は隔離を保ったまま大きく効きます。Chakra UI は 12.69 秒 → 7.41 秒（−42%）、Material UI は 44.60 秒 → 28.69 秒（−36%）、Jotai は 4.08 秒 → 2.13 秒（−48%）まで縮みました。さらに Jotai のように `happy-dom` でもそのまま通る場合は、組み合わせることで 1.73 秒（−58%）になります。
-- Vuetify のように `threads`・`isolate: false`・`vm*` のどれも通らないリポジトリでも、`vitest-pool-fastforks` なら 7.46 秒 → 4.71 秒（−37%）とテスト無修正で短縮できました（Chakra UI でも −32%、Jotai でも −32%、Material UI でも −31%）。ただし `@tanstack/react-query`（25 ファイル）のような小規模スイートではプロセス再利用の恩恵が出にくく、`happy-dom`（−30%）のほうが効いています。
+- Vuetify のように `threads`・`isolate: false`・`vm*` のどれも通らないリポジトリでも、`vitest-pool-fastforks` なら 7.46 秒 → 4.71 秒（−37%）とテスト無修正で短縮できました（Chakra UI でも −32%、Jotai でも −32%、Material UI でも −31%）。
 - `NODE_COMPILE_CACHE` は今回測った全プロジェクトでテストを壊さずそのまま効き、単体で −10%〜−16% の短縮になりました。
 
 ## まとめ
@@ -225,7 +228,7 @@ Vitest の高速化のためにチェックすべき 8 項目を改めて並べ�
 5. `isolate: false` を試す（シャッフル実行で状態漏れを確認）
 6. `pool` を変える（`threads` / `vmThreads` / `vmForks`）
 7. 組み込み pool がどれも合わなければ `vitest-pool-fastforks` を試す
-8. `NODE_COMPILE_CACHE` を有効化する
+8. `NODE_COMPILE_CACHE` を有効化する（主に Linux 環境向け）
 
 とはいえ、これらを 1 つずつ手作業で試すのは面倒です。いまどきなら、AI コーディングエージェントにこの記事の URL を渡して「このチェック項目に沿ってうちの Vitest 設定を見直し、全テストが通る範囲で速くして」と頼んでしまうのが一番手っ取り早いと思います。ぜひ試してみてください。
 
