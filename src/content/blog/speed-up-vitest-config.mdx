@@ -57,8 +57,6 @@ Vitestのデフォルト設定は `pool: 'forks'` かつ `isolate: true` にな�
 | bun test       | 単一プロセスで逐次実行し、グローバルとモジュールキャッシュを全ファイルで共有                                        | `isolate: false` + `fileParallelism: false` |
 | Rstest         | ファイルごとに新しい子プロセスを起動して隔離。ただしテストファイルや一部依存（`happy-dom`等）をRspackでバンドルする | `pool: 'forks'` + `isolate: true`           |
 
-つまりこういうことです
-
 `bun test` はテストファイル間の隔離がされていません。Jest はプロセスを使い回して `node:vm` で隔離することで、DOMパッケージの再読み込みコストを抑えていますが、`node:vm` の隔離にはさまざまな落とし穴があります[^vm-pitfalls]。Rstestのデフォルト隔離方式はVitestと同じですが、テストファイルや一部の依存モジュールを[Rspack](https://rspack.rs/)でバンドルしてから実行する、という違いがあります。
 
 これを踏まえると、デフォルト設定同士で比べた場合にJestよりVitestが遅くなる、というのは自然なことです。同じ隔離方式に揃えると、実行時間の差は大きく縮まります。たとえば500ファイル・5,000テスト（`happy-dom`）のベンチマーク[^runner-bench]では、15ワーカー時にVitestのデフォルト（`forks`）が17.28秒なのに対し、`vmForks` に変えるだけで4.11秒となり、Jest（4.02秒）とほぼ同じになりました。
@@ -144,7 +142,7 @@ export default defineConfig({
 
 ### 5. `isolate: false` を試す
 
-ワーカー（プロセス or スレッド）を使い回すことで、同じワーカーに割り当てられた複数ファイルの間でテスト環境とモジュールキャッシュを共有します。
+[`isolate: false`](https://vitest.dev/config/isolate) にすると、ワーカー（プロセス or スレッド）を使い回すことで、同じワーカーに割り当てられた複数ファイルの間でテスト環境とモジュールキャッシュを共有します。
 
 ```ts
 // vitest.config.ts
@@ -178,13 +176,13 @@ vitest run --no-isolate --sequence.shuffle.files --maxWorkers=1
 
 https://github.com/magurotuna/vitest-pool-fastforks
 
-ざっくり言うと、「子プロセスは使い回すが、テストファイルごとに [Node.js Environment](https://nodejs.org/api/embedding.html)（Node.js インスタンス）を立てる」という仕組みです。Node.js Environmentというのは聞き慣れないと思います（僕もfastforksを作りはじめるまで知りませんでした）が、グローバルオブジェクト・`process`・モジュールキャッシュなど、Node.js の実行に必要な状態をひとまとめにしたものです[^node-env-vs-vm]。テストファイルごとにこれを作り直す一方で、子プロセスとコンパイル済みコードは使い回せます。なお、利用には Node.js 26.11 以降の 26 系が必要です。
+ざっくり言うと、「子プロセスは使い回すが、テストファイルごとに [Node.js Environment](https://nodejs.org/api/embedding.html#setting-up-a-per-instance-state)（Node.js インスタンス）を立てる」という仕組みです。Node.js Environmentというのは聞き慣れないと思います（僕もfastforksを作りはじめるまで知りませんでした）が、グローバルオブジェクト・`process`・モジュールキャッシュなど、Node.js の実行に必要な状態をひとまとめにしたものです[^node-env-vs-vm]。テストファイルごとにこれを作り直す一方で、子プロセスとコンパイル済みコードは使い回せます。なお、利用には Node.js 26.11 以降の 26 系が必要です。
 
 ここで朗報です。`vitest-pool-fastforks` が Vitest公式のpoolの1つになるかもしれません。現在 `@vitest/pool-node-instances`（`pool: 'node-instances'`）として取り込むPR（[vitest-dev/vitest#12352](https://github.com/vitest-dev/vitest/pull/12352)）を出しています。
 
 ### 8. `NODE_COMPILE_CACHE` を有効化
 
-Node.js の `NODE_COMPILE_CACHE` を使うことで、Node.jsがプログラムを読み込んだときに行われるバイトコードへのコンパイル処理を省略できるようになります。主に Linux 環境で、複数回 `vitest run` を実行する場合（ローカルやキャッシュを永続化できる CI など）に有効です。
+Node.js の [`NODE_COMPILE_CACHE`](https://nodejs.org/api/module.html#module-compile-cache) を使うことで、Node.jsがプログラムを読み込んだときに行われるバイトコードへのコンパイル処理を省略できるようになります。主に Linux 環境で、複数回 `vitest run` を実行する場合（ローカルやキャッシュを永続化できる CI など）に有効です。
 
 ```bash
 NODE_COMPILE_CACHE=node_modules/.cache/node-compile-cache vitest run
@@ -202,13 +200,13 @@ NODE_COMPILE_CACHE=node_modules/.cache/node-compile-cache vitest run
 
 ここまで紹介したチェック項目を実際の OSS リポジトリに当てはめて、テストコードを 1 行も書き換えずに全テストが通る設定でどれだけ速くなるか、Linux 実機（Node.js 26.15.1 / Vitest 5.1.2）で測ってみました。
 
-| プロジェクト                                                       | 最速だった設定          |       `forks` → 変更後 |
-| ------------------------------------------------------------------ | ----------------------- | ---------------------: |
-| [Material UI](https://github.com/mui/material-ui)                  | `vmThreads`             | 44.60s → 28.69s (−36%) |
-| [Valibot](https://github.com/fabian-hiller/valibot)[^valibot-note] | `isolate: false`        |  15.39s → 1.77s (−88%) |
-| [Chakra UI](https://github.com/chakra-ui/chakra-ui)                | `vmForks`               |  12.69s → 7.41s (−42%) |
-| [Vuetify](https://github.com/vuetifyjs/vuetify)                    | `fastForks()`           |   7.46s → 4.71s (−37%) |
-| [Jotai](https://github.com/pmndrs/jotai)                           | `vmForks` + `happy-dom` |   4.08s → 1.73s (−58%) |
+| プロジェクト                                                     | 最速だった設定          |       `forks` → 変更後 |
+| ---------------------------------------------------------------- | ----------------------- | ---------------------: |
+| [Material UI](https://github.com/mui/material-ui)                | `vmThreads`             | 44.60s → 28.69s (−36%) |
+| [Valibot](https://github.com/open-circle/valibot)[^valibot-note] | `isolate: false`        |  15.39s → 1.77s (−88%) |
+| [Chakra UI](https://github.com/chakra-ui/chakra-ui)              | `vmForks`               |  12.69s → 7.41s (−42%) |
+| [Vuetify](https://github.com/vuetifyjs/vuetify)                  | `fastForks()`           |   7.46s → 4.71s (−37%) |
+| [Jotai](https://github.com/pmndrs/jotai)                         | `vmForks` + `happy-dom` |   4.08s → 1.73s (−58%) |
 
 1 つの手法が万能というわけではなく、プロジェクトの性質によって効く設定と通る設定がはっきり分かれます。
 
