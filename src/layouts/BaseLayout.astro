@@ -1,6 +1,7 @@
 ---
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
+import type { AlternateLink, PostLang } from "../lib/i18n";
 import "../styles/global.css";
 import "katex/dist/katex.min.css";
 
@@ -8,12 +9,16 @@ interface Props {
   title: string;
   description?: string;
   ogImage?: string;
+  lang?: PostLang;
+  alternates?: AlternateLink[];
 }
 
 const {
   title,
   description = "maguro.dev - Personal blog",
   ogImage,
+  lang = "ja",
+  alternates = [],
 } = Astro.props;
 const baseUrl = import.meta.env.DEV ? Astro.url.origin : Astro.site;
 const ogImageUrl = ogImage
@@ -23,7 +28,7 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
-<html lang="ja">
+<html lang={lang}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -35,6 +40,9 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
       href="/rss.xml"
     />
     <link rel="canonical" href={canonicalURL} />
+    {alternates.map((alt) => (
+      <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
+    ))}
     <meta name="generator" content={Astro.generator} />
 
     <!-- SEO -->

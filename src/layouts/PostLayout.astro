@@ -1,23 +1,41 @@
 ---
-import type { CollectionEntry } from "astro:content";
 import { Icon } from "astro-icon/components";
 import BaseLayout from "./BaseLayout.astro";
 import TableOfContents from "../components/TableOfContents.astro";
 import FootnotePreview from "../components/FootnotePreview.astro";
+import {
+  buildAlternates,
+  langFromCollection,
+  ogPath,
+  postPath,
+  type PostLang,
+} from "../lib/i18n";
+import type { BlogPost } from "../lib/posts";
 import { slugifyTag } from "../utils/slugify";
 
 interface Props {
-  post: CollectionEntry<"blog">;
+  post: BlogPost;
   headings: { depth: number; slug: string; text: string }[];
   readingTime: number;
+  hasTranslation?: boolean;
 }
 
-const { post, headings, readingTime } = Astro.props;
+const { post, headings, readingTime, hasTranslation = false } = Astro.props;
 const { title, date, tags, description } = post.data;
 
+const lang = langFromCollection(post.collection);
+const otherLang: PostLang = lang === "ja" ? "en" : "ja";
 const formattedDate = date.toISOString().split("T")[0];
 const slug = post.id;
-const ogImage = `/og/${slug}.png`;
+const siteOrigin = Astro.site ?? Astro.url.origin;
+const currentPath = postPath(lang, slug);
+const canonicalPostUrl = new URL(currentPath, siteOrigin).href;
+const hatenaPath = canonicalPostUrl.replace(/^https?:\/\//, "");
+const ogImage = ogPath(lang, slug);
+const alternatePath = hasTranslation ? postPath(otherLang, slug) : undefined;
+const alternates = hasTranslation ? buildAlternates(slug, siteOrigin) : [];
+const readingTimeLabel =
+  lang === "en" ? `${readingTime} min read` : `${readingTime}分で読めます`;
 
 // Replace "maguro.dev" with zero-width space to prevent X from parsing it as a URL
 const tweetTitle = title.replace(/maguro\.dev/g, "maguro\u200B.dev");
@@ -30,30 +48,43 @@ const tocHeadings = headings.filter((h) => h.depth >= 1 && h.depth <= 3);
   title={`${title} | maguro\u200B.dev`}
   description={description}
   ogImage={ogImage}
+  lang={lang}
+  alternates={alternates}
 >
   <article class="post">
     <header class="post-header">
       <h1 class="post-title">{title}</h1>
       <div class="post-meta">
         <time datetime={date.toISOString()}>{formattedDate}</time>
-        <span class="reading-time">{readingTime}分で読めます</span>
+        <span class="reading-time">{readingTimeLabel}</span>
         {tags.length > 0 && (
           <ul class="post-tags">
             {tags.map((tag) => (
               <li>
-                <a href={`/tags/${slugifyTag(tag)}/`} class="tag">
-                  #{tag}
-                </a>
+                {lang === "en" ? (
+                  <span class="tag tag-static">#{tag}</span>
+                ) : (
+                  <a href={`/tags/${slugifyTag(tag)}/`} class="tag">
+                    #{tag}
+                  </a>
+                )}
               </li>
             ))}
           </ul>
         )}
       </div>
+      {alternatePath && (
+        <p class="post-lang-switch" data-pagefind-ignore>
+          <a href={alternatePath} hreflang={otherLang} lang={otherLang}>
+            {otherLang === "en" ? "Read in English →" : "日本語で読む →"}
+          </a>
+        </p>
+      )}
     </header>
 
     {tocHeadings.length > 0 && (
       <aside class="toc-container" data-pagefind-ignore>
-        <TableOfContents headings={tocHeadings} />
+        <TableOfContents headings={tocHeadings} lang={lang} />
       </aside>
     )}
 
@@ -64,7 +95,7 @@ const tocHeadings = headings.filter((h) => h.depth >= 1 && h.depth <= 3);
     <footer class="post-footer">
       <div class="share-buttons">
         <a
-          href={`https://x.com/intent/tweet?url=${encodeURIComponent(`https://maguro.dev/blog/${slug}/`)}&text=${encodeURIComponent(`${tweetTitle} | maguro\u200B.dev`)}`}
+          href={`https://x.com/intent/tweet?url=${encodeURIComponent(canonicalPostUrl)}&text=${encodeURIComponent(`${tweetTitle} | maguro\u200B.dev`)}`}
           target="_blank"
           rel="noopener noreferrer"
           class="share-button share-x"
@@ -73,7 +104,7 @@ const tocHeadings = headings.filter((h) => h.depth >= 1 && h.depth <= 3);
           <Icon name="simple-icons:x" size={18} />
         </a>
         <a
-          href={`https://b.hatena.ne.jp/entry/s/maguro.dev/blog/${slug}/`}
+          href={`https://b.hatena.ne.jp/entry/s/${hatenaPath}`}
           target="_blank"
           rel="noopener noreferrer"
           class="share-button share-hatena"
@@ -84,7 +115,7 @@ const tocHeadings = headings.filter((h) => h.depth >= 1 && h.depth <= 3);
         <button
           type="button"
           class="share-button share-copy"
-          data-url={`https://maguro.dev/blog/${slug}/`}
+          data-url={canonicalPostUrl}
           aria-label="Copy link"
         >
           <Icon name="lucide:link" size={18} class="icon-link" />
@@ -147,9 +178,18 @@ const tocHeadings = headings.filter((h) => h.depth >= 1 && h.depth <= 3);
     white-space: nowrap;
   }
 
-  .tag:hover {
+  a.tag:hover {
     text-decoration: none;
     background-color: var(--color-border);
+  }
+
+  .post-lang-switch {
+    margin: calc(var(--spacing-unit) * 0.75) 0 0 0;
+    font-size: 0.9rem;
+  }
+
+  .post-lang-switch a {
+    color: var(--color-accent);
   }
 
   .toc-container {

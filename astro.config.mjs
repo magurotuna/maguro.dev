@@ -16,6 +16,7 @@ import rehypeLinkCard, {
   linkCardIntegration,
 } from "./src/plugins/rehype-link-card.ts";
 import rehypeTableWrapper from "./src/plugins/rehype-table-wrapper.ts";
+import { SITEMAP_I18N } from "./src/lib/i18n.ts";
 import resumePdf from "./scripts/build-resume.mjs";
 
 export default defineConfig({
@@ -43,7 +44,12 @@ export default defineConfig({
     }),
     linkCardIntegration(),
     mdx(),
-    sitemap(),
+    sitemap({
+      i18n: {
+        defaultLocale: SITEMAP_I18N.defaultLocale,
+        locales: { ...SITEMAP_I18N.locales },
+      },
+    }),
     resumePdf(),
   ],
   markdown: {

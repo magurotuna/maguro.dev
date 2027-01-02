@@ -1,0 +1,27 @@
+---
+import { render } from "astro:content";
+import PostLayout from "../../../layouts/PostLayout.astro";
+import { estimateReadingTime } from "../../../lib/i18n";
+import { getVisibleBlogState } from "../../../lib/posts";
+
+export async function getStaticPaths() {
+  const { enPosts, jaIds } = await getVisibleBlogState();
+  return enPosts.map((post) => ({
+    params: { slug: post.id },
+    props: { post, hasTranslation: jaIds.has(post.id) },
+  }));
+}
+
+const { post, hasTranslation } = Astro.props;
+const { Content, headings } = await render(post);
+const readingTime = estimateReadingTime(post.body ?? "", "en");
+---
+
+<PostLayout
+  post={post}
+  headings={headings}
+  readingTime={readingTime}
+  hasTranslation={hasTranslation}
+>
+  <Content />
+</PostLayout>
