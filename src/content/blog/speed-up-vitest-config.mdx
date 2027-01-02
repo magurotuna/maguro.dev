@@ -1,0 +1,245 @@
+---
+title: "うわっ…私のVitest、遅すぎ…？高速化のためにチェックすべき8個のこと"
+date: 2027-01-02
+tags: ["Vitest", "Testing", "JavaScript", "Performance"]
+description: "デフォルトだとJestにもbun testにもRstestにも速度で負けがちなVitest。なぜ遅いのかと、高速化のために見直すべきチェック項目をまとめました。"
+draft: false
+---
+
+「最近、うちの Vitest の実行スピードが開発のボトルネックになっている」と感じていませんか？
+
+実際、デフォルト設定のままだと、多くのケースで[Jest](https://jestjs.io/)より遅いし、[Rstest](https://rstest.rs/)より遅いし、[bun test](https://bun.com/docs/test)より遅い。さらに最近はAIによる開発スピードの向上が顕著で、相対的にCIによるテスト実行時間が目立つようになってきています。
+
+このエントリでは、そんな悩みを抱える人に、Vitest実行時間を速くするためにチェックすべき項目を提示していきます。
+
+## 概論
+
+チェック項目を見ていく前に、まずVitestの実行でどこに時間がかかっているかをざっくり把握しておきましょう。手っ取り早くチェック項目だけ知りたい方は[チェック](#チェック)まで飛ばしてください。
+
+### サマリの `Duration` 行を読む
+
+Vitestでテストを走らせると、末尾にフェーズごとの時間割合と、設定改善で速くなりそうな場合のヒントが表示されます。たとえば [Vuetify](https://github.com/vuetifyjs/vuetify) のユニットテスト（83ファイル、1,187テスト、`jsdom` を使用）を実行すると、次のような結果が出てきます。
+
+```text
+ Test Files  83 passed (83)
+      Tests  1187 passed (1187)
+   Duration  7.87s (environment 41%, transform 21%, import 17%, setup 11%, tests 9%)
+
+    Isolate  83 workers spawned · ~598ms startup each (spawn + environment, per file)
+             at least ~2.71s faster with isolate: false — reuses workers across files instead of one per file
+```
+
+これを読むと、テストコード自体の実行（`tests`）は全体の9%しかないことがわかります。いちばん大きいのは `environment` の41%です。テストファイルごとに `jsdom` を作り直していて、そこに大きなコストがかかっていることになります[^duration-pct]。
+
+次に気になるのが `transform` 21%, `import` 17%です。これらは Vite の変換待ち（`transform`）と依存モジュールの評価（`import`）です。このうち `import` はテストファイルごとに行われるため、多くのファイルが同じ依存を読み込んでいれば、その評価をファイル数だけ繰り返していることになります。
+
+つまり、Vitestが遅い主な理由は、テストファイルごとに環境を分けていて、毎回の環境作成や依存の再評価に大きな時間が持っていかれているからということです。
+
+### Vitestのデフォルト設定を把握する
+
+Vitestのデフォルト設定は `pool: 'forks'` かつ `isolate: true` になっています。つまり、「テストファイルごとにフレッシュな子プロセスを立ち上げる」という設定です。これにはメリットもデメリットもあります。
+
+- メリット: プロセス内の状態が完全に隔離されるので、グローバル変数・モジュールキャッシュ・`process.env`・ネイティブアドオンのどれを触っても他のテストファイルに漏れない
+- デメリット: DOM 環境の初期化コスト（手元の計測で、`jsdom` が約257ms、`happy-dom` が約153ms）とプロセス起動コスト（依存モジュールの解決と読み込みなども含む）を、テストファイルの数だけ毎回支払うことになる
+
+### 「他のテストランナーに変えたら速くなった」の盲点
+
+「Vitest は遅い。他のテストランナーに替えたら一気に速くなった」という話を見かけることがあります。もちろんランタイムや変換エンジンの差もありますが、デフォルトの隔離モデルが違うだけで、同じ条件の比較になっていないケースも少なくないのでは、と思っています。
+
+ここまでの話からわかる通り、Vitestはデフォルトだとかなり安全寄り、保守的な設定になっています。その代わり遅いです。
+
+では他の主要なJavaScript テストランナーのデフォルトはどうなっているのでしょうか？おおよそ次のようになります。
+
+| テストランナー | デフォルトの実行・隔離方式                                                                                          | Vitest で近い設定                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Vitest         | ファイルごとに新しい子プロセスを起動し、環境・モジュールを再初期化                                                  | `pool: 'forks'` + `isolate: true`           |
+| Jest           | 少数の子プロセス（`jest-worker`）を使い回し、ファイルごとに `node:vm` コンテキストで隔離                            | `pool: 'vmForks'`                           |
+| bun test       | 単一プロセスで逐次実行し、グローバルとモジュールキャッシュを全ファイルで共有                                        | `isolate: false` + `fileParallelism: false` |
+| Rstest         | ファイルごとに新しい子プロセスを起動して隔離。ただしテストファイルや一部依存（`happy-dom`等）をRspackでバンドルする | `pool: 'forks'` + `isolate: true`           |
+
+`bun test` はテストファイル間の隔離がされていません。Jest はプロセスを使い回して `node:vm` で隔離することで、DOMパッケージの再読み込みコストを抑えていますが、`node:vm` の隔離にはさまざまな落とし穴があります[^vm-pitfalls]。Rstestのデフォルト隔離方式はVitestと同じですが、テストファイルや一部の依存モジュールを[Rspack](https://rspack.rs/)でバンドルしてから実行する、という違いがあります。
+
+これを踏まえると、デフォルト設定同士で比べた場合にJestよりVitestが遅くなる、というのは自然なことです。同じ隔離方式に揃えると、実行時間の差は大きく縮まります。たとえば500ファイル・5,000テスト（`happy-dom`）のベンチマーク[^runner-bench]では、15ワーカー時にVitestのデフォルト（`forks`）が17.28秒なのに対し、`vmForks` に変えるだけで4.11秒となり、Jest（4.02秒）とほぼ同じになりました。
+
+ただし同じ設定に揃えたとしても `bun test` は速いです。同じ500ファイルのベンチマークで `isolate: false`（4並列）に揃えても、Bun 1.5.0 が1.23秒、Vitest が4.04秒と約3倍の差がつきました。やはり Bun はランタイムからテストランナーまでネイティブで一体設計されている強みが大きく、起動や変換周りのオーバーヘッドが圧倒的に小さいです。Vitest 側でもまだ改善の余地はありますが、構造的に縮めにくい差があるのも事実です。
+
+Rstestのアプローチはかなり筋がいいと個人的に思っています。先ほど見たとおり、 `jsdom` や `happy-dom` の初期化コストが大きな割合を占めています。あらかじめバンドルすることで、手元の計測だと `happy-dom` のケースで2.5倍くらい初期化時間が速くなります。
+
+ここで朗報です。Vitestでも `happy-dom` をバンドルしてから実行する experimental flag（`experimental.preBundleEnvironment`）を追加するPR（[vitest-dev/vitest#12294](https://github.com/vitest-dev/vitest/pull/12294)）を出しています[^jsdom-prebundle]。マージされるかはまだわかりませんが、手元の検証ではこのフラグを有効にすると、[Pinia](https://github.com/vuejs/pinia) のテストで Rstest とほぼ同じくらいの速さになりました。
+
+## チェック
+
+Vitestが遅くなる構造が理解できたところで、速くするためのチェック項目を見ていきましょう。
+
+なお、基本的なチューニング項目は[Vitest公式のImproving Performanceガイド](https://vitest.dev/guide/improving-performance)にもまとまっています。ここでは公式と重なる基本項目を押さえつつ、最新・開発中のアプローチも交えて8点紹介します。
+
+https://vitest.dev/guide/improving-performance
+
+### 1. Vitestを最新バージョンにする
+
+意外と盲点かもしれませんが、ちゃんと最新のVitestバージョンを使っていますか？2027年1月2日現在の最新バージョンは v5.1.2 です。まだv4を使っていたりしませんか？
+
+Vitestは高速化に関する改善も日々行われています。バージョンを上げただけで得られる高速化（`fsModuleCache` のデフォルト有効化や Browser Mode のキャッシュ再利用など）もありますし、遅い原因を調べるための診断機能やヒント（`Duration` の内訳表示や後述の `vitest doctor`）も充実してきています。さらに `--since-last-run` や v5.2 で対応予定の Full Bundle Mode（Vite の `experimental.bundledDev`）のように、高速化に役立つ新しいオプションも増えています。まずはバージョンを上げてみてください。
+
+### 2. Node.jsを最新LTSバージョンにする
+
+Node.jsは日々高速化されています。Vitestの開発に携わる僕も、もし高速化のためにNode.js側の修正が必要とわかれば、Node.jsにもパッチを送ります。実際、`node:vm` 内で ESM を実行した後にもコードキャッシュを作れるようにするPR（[nodejs/node#67508](https://github.com/nodejs/node/pull/67508)、今後のリリースに収録予定）を送りました[^node-67508]。
+
+また、新しいNode.jsで追加された機能をVitest内部で使っていることもあり、古いNode.jsバージョンでは一部の最適化が使えないことがあります。たとえば、後述するコンパイルキャッシュの自動有効化（Vitest 5.2 でリリース予定）を最大限活かすには、Node.js 26.8 で追加された `NODE_COMPILE_CACHE_READONLY` が必要になってきます。
+
+2027年1月2日現在、最新のActive LTSバージョンは26.15.1です。バージョンアップデートできないか検討してください。
+
+### 3. `vitest doctor` で機械的に最適な設定を探してみる
+
+Vitest 5 以降に [`vitest doctor`](https://vitest.dev/guide/cli#vitest-doctor) コマンドがあります。
+
+これを使うと、現在の設定を基準にして、Vitestの数多ある設定をいろいろ調整しながら実際にテストスイートを実行し、試した候補の中からテストが通って速くなる推奨設定を提案してくれます。
+
+実際に [`jotai`](https://github.com/pmndrs/jotai) に対して `vitest doctor` を実行すると、以下のような結果が出ます。
+
+```text
+Results (min of 3 runs each)
+
+  baseline (pool: forks · isolate: true)  4.00s
+  pool: 'threads'                         4.07s (+2%)
+  pool: 'vmThreads'                       2.86s (-29%)
+  pool: 'vmForks'                         2.06s (-48%)
+  isolate: false                          failed
+  maxWorkers: 7 (with pool: 'vmForks')    1.72s (-57%)
+  maxWorkers: 3 (with pool: 'vmForks')    2.19s (-45%)
+
+Recommendation: pool: 'vmForks' + maxWorkers: 7 (-57%)
+```
+
+最後の行にあるとおり、`pool: 'vmForks'` と `maxWorkers: 7` の組み合わせで57%速くなる、と提案してくれます。
+
+ただ、`vitest doctor` にも限界はあります。たとえば [`zustand`](https://github.com/pmndrs/zustand)（`jsdom` を使用）に対してそのまま実行すると、どの候補も速くならず「現状維持（`keep the current configuration`）」と判定されてしまいます。ところが手動で `happy-dom` を入れて試すと 23% 速くなります。`vitest doctor` は新しいパッケージを勝手にはインストールしない設計になっているため、未導入のパッケージで速くなるケースまでは拾えません。
+
+ここからは、`vitest doctor` だけでは拾いきれない点も含めて、具体的なチェック項目を順番に見ていきましょう。
+
+### 4. DOM環境を見直す
+
+VitestでDOMを使ったテストをする場合、[`environment`](https://vitest.dev/config/environment) の設定で以下のように書くと思います。
+
+```ts
+// vitest.config.ts
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    environment: "jsdom",
+  },
+});
+```
+
+ここで `jsdom` を指定している場合、`happy-dom` にできないかを検討してください。`happy-dom` は `jsdom` に比べてパッケージ自体の読み込みも `window` や `document` の初期化も軽く、手元の計測でも初期化コストが約257msから約153msまで下がりました。
+
+ただし `happy-dom` は `jsdom` と DOM 仕様の実装差があるため、レイアウトやアクセシビリティ属性、ナビゲーションに依存するテストは要確認です。
+
+また見落とされがちですが、「DOM を使わない純粋なロジックのテストまで `jsdom` or `happy-dom` で動かしていないか」も確認すると良いです。何度も言っている通り、DOM環境を初期化するコストは意外と大きいのです。プロジェクトのデフォルトは `environment: 'node'` にしておき、DOM が必要なテストファイルや [`projects`](https://vitest.dev/guide/projects) にだけ `jsdom` or `happy-dom` を適用する（あるいはデフォルトが `node` なら DOM テスト先頭に `// @vitest-environment jsdom`、デフォルトが `jsdom` のままなら純粋ロジックのテスト先頭に `// @vitest-environment node` を書く）のが効果的です。
+
+ここで朗報です。DOM環境を設定しているのに実行時にDOMを使っていなかったテストファイルの件数と、`node` 環境へ変えた場合の推定削減時間を表示するPR（[vitest-dev/vitest#12413](https://github.com/vitest-dev/vitest/pull/12413)）を出しました。マージされるかはまだわかりませんが、もし取り込まれたら、DOM環境の見直し余地がどれくらいあるか一目で気づけるようになるはずです。
+
+### 5. `isolate: false` を試す
+
+[`isolate: false`](https://vitest.dev/config/isolate) にすると、ワーカー（プロセス or スレッド）を使い回すことで、同じワーカーに割り当てられた複数ファイルの間でテスト環境とモジュールキャッシュを共有します。
+
+```ts
+// vitest.config.ts
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    isolate: false,
+  },
+});
+```
+
+隔離しないだけでかなり速くなります。ただ、「テストファイルをまたいで状態が共有される」というところを意識したテストの書き方になっていないと、予期せぬテスト失敗につながることも実際には多いはずです。
+
+たとえば Vuetify で `isolate: false` を試すと、別ファイルから漏れたフェイクタイマーなどの影響でタイムアウト失敗します。しかもファイル順によって結果が変わり、シャッフル実行すると5シード中4回失敗しました（逆に言えば、たまたま1回は通ってしまいます）。導入するときは、以下のように `--maxWorkers=1` で全ファイルを 1 ワーカーに集めたうえで、ファイル順をシャッフルして複数回確認するのがおすすめです。
+
+```bash
+vitest run --no-isolate --sequence.shuffle.files --maxWorkers=1
+```
+
+### 6. `pool` を変える（`threads` / `vmThreads` / `vmForks`）
+
+デフォルトでは [`pool`](https://vitest.dev/config/pool) が `'forks'` になっています。これはワーカーとしてプロセスを使う方式です。他の方式に切り替えると速くなることが多いです。
+
+- `pool: 'threads'`: `child_process` の代わりに `worker_threads` を使います。プロセス起動が軽くなって、`forks` より 1〜2 割ほど速くなることがあります（特に、テストファイル数が多い場合）。ただし `process.chdir()` は使えなかったり、テスト中に `process.env.TZ` を変えても `Date` や `Intl` のタイムゾーンに反映されなかったりします
+- `pool: 'vmThreads'` / `'vmForks'`: ワーカーあたり 1 回だけ `jsdom` などのパッケージを読み込み、テストファイルごとに新しい `node:vm` を作って隔離します。一般的に `'forks'` や `'threads'` より速いですが、`err instanceof Error` が `false` になるケースがあったり、環境によっては `ReadableStream` がグローバルに無かったりと、動きにクセがあります
+
+### 7. 組み込み pool がどれもダメだったら、`vitest-pool-fastforks` を試す
+
+「`pool: 'forks'` は隔離がしっかりしていて安心だが遅い。かといって `isolate: false` や `pool: 'vmForks'` にするとテストが壊れてしまう」という悩みを解消するために、新しい pool 方式を開発しています。 [`vitest-pool-fastforks`](https://npmx.dev/package/vitest-pool-fastforks) です。
+
+https://github.com/magurotuna/vitest-pool-fastforks
+
+ざっくり言うと、「子プロセスは使い回すが、テストファイルごとに [Node.js Environment](https://nodejs.org/api/embedding.html#setting-up-a-per-instance-state)（Node.js インスタンス）を立てる」という仕組みです。Node.js Environmentというのは聞き慣れないと思います（僕もfastforksを作りはじめるまで知りませんでした）が、グローバルオブジェクト・`process`・モジュールキャッシュなど、Node.js の実行に必要な状態をひとまとめにしたものです[^node-env-vs-vm]。テストファイルごとにこれを作り直す一方で、子プロセスとコンパイル済みコードは使い回せます。なお、利用には Node.js 26.11 以降の 26 系が必要です。
+
+ここで朗報です。`vitest-pool-fastforks` が Vitest公式のpoolの1つになるかもしれません。現在 `@vitest/pool-node-instances`（`pool: 'node-instances'`）として取り込むPR（[vitest-dev/vitest#12352](https://github.com/vitest-dev/vitest/pull/12352)）を出しています。
+
+### 8. `NODE_COMPILE_CACHE` を有効化
+
+Node.js の [`NODE_COMPILE_CACHE`](https://nodejs.org/api/module.html#module-compile-cache) を使うことで、Node.jsがプログラムを読み込んだときに行われるバイトコードへのコンパイル処理を省略できるようになります。主に Linux 環境で、複数回 `vitest run` を実行する場合（ローカルやキャッシュを永続化できる CI など）に有効です。
+
+```bash
+NODE_COMPILE_CACHE=node_modules/.cache/node-compile-cache vitest run
+```
+
+なお、macOS や Windows では手動で有効化するとかえって遅くなることがあるほか、v8 カバレッジ（`--coverage` のデフォルト）有効時はワーカー側で無効化されます。
+
+1回の `vitest run` でもこのコンパイルキャッシュが有効になる場面があります。例えばテストファイルが100個あるようなリポジトリです。かなり大雑把に言うと、1個目のテストファイルのときにコンパイルキャッシュを書き出すことで、残り99個がこのキャッシュを活用することができます。つまり、毎回まっさらな環境で実行されるCI上でも高速化されます。
+
+ここで朗報です。`NODE_COMPILE_CACHE` による高速化が見込めそうな場合は自動で有効化するPR（[vitest-dev/vitest#12135](https://github.com/vitest-dev/vitest/pull/12135)）を出してマージ済みです。Vitest 5.2 でリリース予定なので、次のマイナーバージョンから勝手に恩恵が受けられるようになると思います。
+
+裏話なのですが、この自動有効化は Linux でのみ行うようにしています。macOS だとなぜかコンパイルキャッシュ有効化によって遅くなる現象が確認されたからです。さらに調査してみると、Node.js のコンパイルキャッシュはモジュールごとに別ファイルを作る仕組みになっており、macOS では大量の小さなファイルを複数プロセスから並行して開いたり作成したりすると、カーネル内（`Sandbox.kext` のパス照合やロックなど）のコストが急増することがわかりました。Node.js 側ではキャッシュをまとめる pack 方式の PR（[nodejs/node#67707](https://github.com/nodejs/node/pull/67707)）も進んでいるので、macOS や Windows での本格的な改善はそこに期待しています。
+
+## 実際にやってみた
+
+ここまで紹介したチェック項目を実際の OSS リポジトリに当てはめて、テストコードを 1 行も書き換えずに全テストが通る設定でどれだけ速くなるか、Linux 実機（Node.js 26.15.1 / Vitest 5.1.2）で測ってみました。
+
+| プロジェクト                                                     | 最速だった設定          |       `forks` → 変更後 |
+| ---------------------------------------------------------------- | ----------------------- | ---------------------: |
+| [Material UI](https://github.com/mui/material-ui)                | `vmThreads`             | 44.60s → 28.69s (−36%) |
+| [Valibot](https://github.com/open-circle/valibot)[^valibot-note] | `isolate: false`        |  15.39s → 1.77s (−88%) |
+| [Chakra UI](https://github.com/chakra-ui/chakra-ui)              | `vmForks`               |  12.69s → 7.41s (−42%) |
+| [Vuetify](https://github.com/vuetifyjs/vuetify)                  | `fastForks()`           |   7.46s → 4.71s (−37%) |
+| [Jotai](https://github.com/pmndrs/jotai)                         | `vmForks` + `happy-dom` |   4.08s → 1.73s (−58%) |
+
+1 つの手法が万能というわけではなく、プロジェクトの性質によって効く設定と通る設定がはっきり分かれます。
+
+- `isolate: false` が安全に通る純粋なユニットテスト群（Valibot）では、ファイルごとの環境初期化が丸ごと消えるため 15.39 秒 → 1.77 秒（−88%）と桁違いに速くなります。一方で、もともと隔離前提で書かれているリポジトリ（Vuetify・Chakra UI・Jotai・Material UI など）では、そのまま `isolate: false` にすると失敗や順序依存の漏れが出るケースが多く見られました。
+- `vmForks` / `vmThreads` は隔離を保ったまま大きく効きます。Chakra UI は 12.69 秒 → 7.41 秒（−42%）、Material UI は 44.60 秒 → 28.69 秒（−36%）、Jotai は 4.08 秒 → 2.13 秒（−48%）まで縮みました。さらに Jotai のように `happy-dom` でもそのまま通る場合は、組み合わせることで 1.73 秒（−58%）になります。
+- Vuetify のように `threads`・`isolate: false`・`vm*` のどれも通らないリポジトリでも、`vitest-pool-fastforks` なら 7.46 秒 → 4.71 秒（−37%）とテスト無修正で短縮できました（Chakra UI でも −32%、Jotai でも −32%、Material UI でも −31%）。
+- `NODE_COMPILE_CACHE` は今回測った全プロジェクトでテストを壊さずそのまま効き、単体で −10%〜−16% の短縮になりました。
+
+## まとめ
+
+Vitest の高速化のためにチェックすべき 8 項目を改めて並べます。
+
+1. Vitest を最新バージョン（v5 系）にする
+2. Node.js を最新 LTS にする
+3. `vitest doctor` で機械的に候補を試す
+4. DOM 環境を見直す（`happy-dom` 化、DOM 不要テストの `node` 化）
+5. `isolate: false` を試す（シャッフル実行で状態漏れを確認）
+6. `pool` を変える（`threads` / `vmThreads` / `vmForks`）
+7. 組み込み pool がどれも合わなければ `vitest-pool-fastforks` を試す
+8. `NODE_COMPILE_CACHE` を有効化する（主に Linux 環境向け）
+
+とはいえ、これらを 1 つずつ手作業で試すのは面倒です。いまどきなら、AI コーディングエージェントにこの記事の URL を渡して「このチェック項目に沿ってうちの Vitest 設定を見直し、全テストが通る範囲で速くして」と頼んでしまうのが一番手っ取り早いと思います。ぜひ試してみてください。
+
+[^duration-pct]: ここの割合は経過時間（7.87秒）の内訳ではなく、並列に動いた全ワーカーの計測時間を合算した中での比率です。
+
+[^vm-pitfalls]: 別 realm による `instanceof` の不一致（`fs` などのエラーで `err instanceof Error` が `false` になる等）、環境次第（例: `vm*`＋`jsdom` 27.2.0）での `ReadableStream` 欠落や `globalThis.window` 再代入不可、ESM 多用時のメモリ増加などがあります。
+
+[^runner-bench]: [js-test-runner-competition](https://github.com/ubugeeei-reproductions/js-test-runner-competition) の `nomock` スイート（500ファイル・5,000テスト、`happy-dom` 20.14.6 使用）を Linux 実機上で実行した計測結果です。
+
+[^jsdom-prebundle]: ちなみに `jsdom` のほうは CommonJS と ESM が混在していたり、動的 `require` や相対パスでのファイル読み込みを含んでいたりとバンドルの扱いが厄介です。まずは構造がシンプルな `happy-dom` から始めようとしています。
+
+[^node-67508]: V8 は関数を実行時に初めてパース・バイトコード化（遅延コンパイル）するため、モジュール実行後にキャッシュを作れると、呼ばれた関数のバイトコードまでキャッシュに入って後続のテストで再コンパイルを減らせます。CJS（`vm.Script`）では以前から実行後のコードキャッシュを作成できましたが、ESM（`vm.SourceTextModule`）ではエラーになっていたため、それを解消しました。
+
+[^node-env-vs-vm]: V8 には、ヒープやコンパイルキャッシュを持つ「Isolate」というエンジン単位の中に、`globalThis` や `Error`・`Array` などの組み込み型をひとまとめにした「Realm」（V8 では Context）を複数作れる仕組みがあります。ブラウザで同じページ内に別 `iframe` を置くのに近い構造です。`node:vm` は同じ Isolate 内に新しい Realm だけを作り、`process` や `fs` といった Node.js 組み込みモジュールは外側の Realm のものを流用します（そのため親ページと `iframe` のオブジェクトが混ざるように `instanceof Error` の不一致などが起きます）。一方 Node.js Environment は、同じ Isolate を使い回して高速化しつつ、新しい Realm の上に `process` や組み込みモジュール、モジュールローダーまで丸ごと立ち上げます。1つの新しい Node.js インスタンスのように動くので、`node:vm` 特有の問題の多くを回避できます。
+
+[^valibot-note]: Valibot はもともと設定ファイルで `isolate: false` を有効にしているため、ここでは `--isolate` を付けた実行を基準として比較しています。
