@@ -1,14 +1,18 @@
 ---
+import type { PostLang } from "../lib/i18n";
+
 interface Props {
   headings: { depth: number; slug: string; text: string }[];
+  lang?: PostLang;
 }
 
-const { headings } = Astro.props;
+const { headings, lang = "ja" } = Astro.props;
+const tocTitle = lang === "en" ? "Table of Contents" : "目次";
 ---
 
 <nav class="toc">
   <details class="toc-details">
-    <summary class="toc-title">目次</summary>
+    <summary class="toc-title">{tocTitle}</summary>
     <ul class="toc-list">
       {headings.map((heading) => (
         <li class={`toc-item depth-${heading.depth}`}>

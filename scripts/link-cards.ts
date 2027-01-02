@@ -14,6 +14,7 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Element } from "hast";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -35,13 +36,28 @@ import {
   isOwnSite,
 } from "../src/plugins/rehype-link-card.ts";
 
-const BLOG_DIR = path.resolve(process.cwd(), "src/content/blog");
+export interface ContentDirSpec {
+  label: string;
+  dir: string;
+  required?: boolean;
+}
 
-const refresh = process.argv.includes("--refresh");
-const strict = process.argv.includes("--strict");
-const check = process.argv.includes("--check");
+export const DEFAULT_CONTENT_DIRS: readonly ContentDirSpec[] = [
+  {
+    label: "blog",
+    dir: path.resolve(process.cwd(), "src/content/blog"),
+    required: true,
+  },
+  {
+    label: "blog-en",
+    dir: path.resolve(process.cwd(), "src/content/blog-en"),
+    required: false,
+  },
+];
 
-async function collectUrls(): Promise<Map<string, string[]>> {
+export async function collectUrls(
+  contentDirs: readonly ContentDirSpec[] = DEFAULT_CONTENT_DIRS,
+): Promise<Map<string, string[]>> {
   const processor = unified()
     .use(remarkParse)
     .use(remarkMdx)
@@ -49,71 +65,92 @@ async function collectUrls(): Promise<Map<string, string[]>> {
     .use(remarkMath)
     .use(remarkRehype);
   const urls = new Map<string, string[]>();
-  for (const file of (await readdir(BLOG_DIR)).sort()) {
-    if (!file.endsWith(".mdx") && !file.endsWith(".md")) continue;
-    const source = await readFile(path.join(BLOG_DIR, file), "utf-8");
-    const tree = await processor.run(processor.parse(source));
-    visit(tree, "element", (node: Element) => {
-      const url = findStandaloneUrl(node);
-      if (url && !findTweetId(url) && !isOwnSite(url))
-        urls.set(url, [...(urls.get(url) ?? []), file]);
-    });
+  for (const { label, dir, required } of contentDirs) {
+    if (!existsSync(dir)) {
+      if (required) {
+        throw new Error(`Missing required content directory: ${dir}`);
+      }
+      continue;
+    }
+    for (const file of (await readdir(dir)).sort()) {
+      if (!file.endsWith(".mdx") && !file.endsWith(".md")) continue;
+      const source = await readFile(path.join(dir, file), "utf-8");
+      const tree = await processor.run(processor.parse(source));
+      visit(tree, "element", (node: Element) => {
+        const url = findStandaloneUrl(node);
+        if (url && !findTweetId(url) && !isOwnSite(url))
+          urls.set(url, [...(urls.get(url) ?? []), `${label}/${file}`]);
+      });
+    }
   }
   return urls;
 }
 
-const urls = await collectUrls();
-const oldCache = loadCache();
+async function main() {
+  const refresh = process.argv.includes("--refresh");
+  const strict = process.argv.includes("--strict");
+  const check = process.argv.includes("--check");
 
-if (check) {
-  const missing = [...urls].filter(([url]) => {
-    const metadata = oldCache[url];
-    if (!metadata) return true;
-    const file = localImagePath(metadata.image);
-    return metadata.image !== null && (file === null || !existsSync(file));
-  });
-  if (missing.length > 0) {
-    console.error(
-      `Missing from .link-card-cache.json or public/link-card-images (run \`npm run link-cards\` and commit it):\n  ${missing
-        .map(([url, files]) => `${url} (${files.join(", ")})`)
-        .join("\n  ")}`,
-    );
-    process.exit(1);
+  const urls = await collectUrls();
+  const oldCache = loadCache();
+
+  if (check) {
+    const missing = [...urls].filter(([url]) => {
+      const metadata = oldCache[url];
+      if (!metadata) return true;
+      const file = localImagePath(metadata.image);
+      return metadata.image !== null && (file === null || !existsSync(file));
+    });
+    if (missing.length > 0) {
+      console.error(
+        `Missing from .link-card-cache.json or public/link-card-images (run \`npm run link-cards\` and commit it):\n  ${missing
+          .map(([url, files]) => `${url} (${files.join(", ")})`)
+          .join("\n  ")}`,
+      );
+      process.exit(1);
+    }
+    console.log(`All ${urls.size} link card(s) are cached.`);
+    process.exit(0);
   }
-  console.log(`All ${urls.size} link card(s) are cached.`);
-  process.exit(0);
+  const cache: typeof oldCache = {};
+  const failures: string[] = [];
+
+  for (const [url, files] of urls) {
+    let metadata = refresh ? undefined : oldCache[url];
+    const file = localImagePath(metadata?.image ?? null);
+    if (metadata?.image && (file === null || !existsSync(file))) {
+      metadata = undefined;
+    }
+    if (!metadata) {
+      console.log(`Fetching ${url} (${files.join(", ")})`);
+      metadata = await fetchLinkCardMetadata(url);
+    }
+    cache[url] = metadata;
+    if (metadata.failed) failures.push(`${url} (${files.join(", ")})`);
+  }
+
+  await saveCache(cache);
+
+  const usedImages = new Set(
+    Object.values(cache).map((metadata) => localImagePath(metadata.image)),
+  );
+  if (existsSync(IMAGE_DIR)) {
+    for (const file of await readdir(IMAGE_DIR)) {
+      const filePath = path.join(IMAGE_DIR, file);
+      if (!usedImages.has(filePath)) await rm(filePath);
+    }
+  }
+  console.log(`Saved ${urls.size} link card(s).`);
+
+  if (failures.length > 0) {
+    console.warn(`Could not fetch metadata for:\n  ${failures.join("\n  ")}`);
+    if (strict) process.exit(1);
+  }
 }
-const cache: typeof oldCache = {};
-const failures: string[] = [];
 
-for (const [url, files] of urls) {
-  let metadata = refresh ? undefined : oldCache[url];
-  const file = localImagePath(metadata?.image ?? null);
-  if (metadata?.image && (file === null || !existsSync(file))) {
-    metadata = undefined;
-  }
-  if (!metadata) {
-    console.log(`Fetching ${url} (${files.join(", ")})`);
-    metadata = await fetchLinkCardMetadata(url);
-  }
-  cache[url] = metadata;
-  if (metadata.failed) failures.push(`${url} (${files.join(", ")})`);
-}
-
-await saveCache(cache);
-
-const usedImages = new Set(
-  Object.values(cache).map((metadata) => localImagePath(metadata.image)),
-);
-if (existsSync(IMAGE_DIR)) {
-  for (const file of await readdir(IMAGE_DIR)) {
-    const filePath = path.join(IMAGE_DIR, file);
-    if (!usedImages.has(filePath)) await rm(filePath);
-  }
-}
-console.log(`Saved ${urls.size} link card(s).`);
-
-if (failures.length > 0) {
-  console.warn(`Could not fetch metadata for:\n  ${failures.join("\n  ")}`);
-  if (strict) process.exit(1);
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  await main();
 }

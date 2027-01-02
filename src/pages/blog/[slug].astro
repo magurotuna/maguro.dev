@@ -1,45 +1,27 @@
 ---
-import { getCollection, render } from "astro:content";
+import { render } from "astro:content";
 import PostLayout from "../../layouts/PostLayout.astro";
+import { estimateReadingTime } from "../../lib/i18n";
+import { getVisibleBlogState } from "../../lib/posts";
 
 export async function getStaticPaths() {
-  const posts = await getCollection(
-    "blog",
-    ({ data }) => !data.draft || import.meta.env.DEV,
-  );
-  return posts.map((post) => ({
+  const { jaPosts, enIds } = await getVisibleBlogState();
+  return jaPosts.map((post) => ({
     params: { slug: post.id },
-    props: { post },
+    props: { post, hasTranslation: enIds.has(post.id) },
   }));
 }
 
-const { post } = Astro.props;
+const { post, hasTranslation } = Astro.props;
 const { Content, headings } = await render(post);
-
-// Calculate estimated reading minutes
-// Strip non-prose content for more accurate reading time
-const CHARS_PER_MINUTE_JA = 650;
-const readableText = (post.body ?? "")
-  // Remove fenced code blocks first
-  .replace(/```[\s\S]*?```/g, "")
-  // Remove inline code
-  .replace(/`[^`]+`/g, "")
-  // Convert markdown links to just their text: [text](url) → text
-  .replace(/\[([^\]]*)\]\([^)]+\)/g, "$1")
-  // Remove HTML/MDX tags
-  .replace(/<[^>]+>/g, "")
-  // Remove footnote references [^1]
-  .replace(/\[\^[^\]]+\]/g, "")
-  // Remove footnote definitions [^1]: ...
-  .replace(/^\[\^[^\]]+\]:.*$/gm, "")
-  // Remove heading markers
-  .replace(/^#+\s*/gm, "")
-  // Collapse multiple newlines
-  .replace(/\n{2,}/g, "\n");
-const charCount = readableText.trim().length;
-const readingTime = Math.max(1, Math.round(charCount / CHARS_PER_MINUTE_JA));
+const readingTime = estimateReadingTime(post.body ?? "", "ja");
 ---
 
-<PostLayout post={post} headings={headings} readingTime={readingTime}>
+<PostLayout
+  post={post}
+  headings={headings}
+  readingTime={readingTime}
+  hasTranslation={hasTranslation}
+>
   <Content />
 </PostLayout>

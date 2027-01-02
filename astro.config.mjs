@@ -43,7 +43,15 @@ export default defineConfig({
     }),
     linkCardIntegration(),
     mdx(),
-    sitemap(),
+    sitemap({
+      i18n: {
+        defaultLocale: "ja",
+        locales: {
+          ja: "ja",
+          en: "en",
+        },
+      },
+    }),
     resumePdf(),
   ],
   markdown: {

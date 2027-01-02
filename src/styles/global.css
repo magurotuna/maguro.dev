@@ -79,6 +79,12 @@ body {
   text-autospace: normal;
 }
 
+/* Keep English words intact in narrow layouts such as mobile tables */
+html:lang(en) body {
+  overflow-wrap: break-word;
+  line-break: auto;
+}
+
 main {
   flex: 1;
   width: 100%;
