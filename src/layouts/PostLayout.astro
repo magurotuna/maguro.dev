@@ -93,6 +93,22 @@ const tocHeadings = headings.filter((h) => h.depth >= 1 && h.depth <= 3);
     </div>
 
     <footer class="post-footer">
+      {lang === "ja" && (
+        <div class="discord-invite" data-pagefind-ignore>
+          <Icon
+            name="simple-icons:discord"
+            size={18}
+            class="discord-invite-icon"
+            aria-hidden="true"
+          />
+          <p class="discord-invite-text">
+            <a href="/discord" target="_blank" rel="noopener noreferrer">
+              maguro.dev Discord
+            </a>{" "}
+            で技術の話や雑談をゆるくやっています。記事の感想のひとことから、眺めるだけの参加までお気軽にどうぞ。
+          </p>
+        </div>
+      )}
       <div class="share-buttons">
         <a
           href={`https://x.com/intent/tweet?url=${encodeURIComponent(canonicalPostUrl)}&text=${encodeURIComponent(`${tweetTitle} | maguro\u200B.dev`)}`}
@@ -242,6 +258,43 @@ const tocHeadings = headings.filter((h) => h.depth >= 1 && h.depth <= 3);
     margin-top: calc(var(--spacing-unit) * 3);
     padding-top: calc(var(--spacing-unit) * 1.5);
     border-top: 1px solid var(--color-border);
+  }
+
+  .discord-invite {
+    display: flex;
+    align-items: flex-start;
+    gap: calc(var(--spacing-unit) * 0.75);
+    margin-bottom: calc(var(--spacing-unit) * 1.5);
+    padding: calc(var(--spacing-unit) * 0.875) var(--spacing-unit);
+    background-color: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    color: var(--color-text-secondary);
+  }
+
+  .discord-invite-icon {
+    flex-shrink: 0;
+    margin-top: 0.2rem;
+    color: var(--color-text-secondary);
+  }
+
+  .discord-invite-text {
+    margin: 0;
+  }
+
+  .discord-invite-text a {
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  @media (max-width: 480px) {
+    .discord-invite {
+      padding: calc(var(--spacing-unit) * 0.75);
+      gap: calc(var(--spacing-unit) * 0.6);
+    }
   }
 
   .share-buttons {
