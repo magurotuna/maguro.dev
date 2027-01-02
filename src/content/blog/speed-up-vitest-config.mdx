@@ -172,7 +172,7 @@ vitest run --no-isolate --sequence.shuffle.files --maxWorkers=1
 
 ### 7. 組み込み pool がどれもダメだったら、`vitest-pool-fastforks` を試す
 
-「`pool: 'forks'` は隔離が強くて余計なことを考えなくて済むが、遅い。 `isolate: false` にしたり `pool: 'vmForks'` はテストが壊れる」という隙間を埋めるために、新しいpool方式を開発しています。 [`vitest-pool-fastforks`](https://npmx.dev/package/vitest-pool-fastforks) です。
+「`pool: 'forks'` は隔離がしっかりしていて安心だが遅い。かといって `isolate: false` や `pool: 'vmForks'` にするとテストが壊れてしまう」という悩みを解消するために、新しい pool 方式を開発しています。 [`vitest-pool-fastforks`](https://npmx.dev/package/vitest-pool-fastforks) です。
 
 https://github.com/magurotuna/vitest-pool-fastforks
 
