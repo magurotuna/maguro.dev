@@ -44,7 +44,7 @@ By default, Vitest uses `pool: 'forks'` and `isolate: true`. That means Vitest s
 
 ### The hidden gap in "I switched test runners and it got faster"
 
-People often report switching away from Vitest and seeing an immediate speedup. Runtime and bundler differences matter, of course, but many of those comparisons do not hold the isolation model constant.
+People often report switching away from Vitest and seeing an immediate speedup. Runtime and bundler differences matter, of course, but because the default isolation models differ, it is often not an apples-to-apples comparison.
 
 As shown above, Vitest chooses a conservative, safety-first default at the expense of speed.
 
