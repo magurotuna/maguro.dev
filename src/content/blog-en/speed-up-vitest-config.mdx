@@ -8,7 +8,7 @@ draft: false
 
 Does your Vitest test suite feel like a bottleneck in daily development?
 
-With its default configuration, Vitest is often slower than [Jest](https://jestjs.io/), slower than [Rstest](https://rstest.rs/), and slower than [bun test](https://bun.com/docs/test). Because AI coding tools have accelerated how fast teams write code, waiting on test runs in continuous integration (CI) stands out more than ever.
+With its default configuration, Vitest is often slower than [Jest](https://jestjs.io/), slower than [Rstest](https://rstest.rs/), and slower than [bun test](https://bun.com/docs/test). Because AI coding tools have accelerated how fast teams write code, waiting on test runs in CI stands out more than ever.
 
 This post walks through 8 things to check when you want to make Vitest run faster.
 
@@ -83,7 +83,7 @@ Vitest ships performance work continuously. Upgrading alone gives you improvemen
 
 ### 2. Upgrade Node.js to the latest LTS version
 
-Node.js keeps getting faster too. As a Vitest contributor, I send patches upstream to Node.js whenever a Vitest speedup requires a runtime fix. For example, I submitted [nodejs/node#67508](https://github.com/nodejs/node/pull/67508) (scheduled for an upcoming release) so Node.js can create code caches even after executing ECMAScript modules (ESM) inside `node:vm`[^node-67508].
+Node.js keeps getting faster too. As a Vitest contributor, I send patches upstream to Node.js whenever a Vitest speedup requires a runtime fix. For example, I submitted [nodejs/node#67508](https://github.com/nodejs/node/pull/67508) (scheduled for an upcoming release) so Node.js can create code caches even after executing ESM inside `node:vm`[^node-67508].
 
 Vitest also relies on newer Node.js features internally, so older Node.js versions miss out on some optimizations. For example, automatic compile cache activation (planned for Vitest 5.2, covered in item 8) relies on `NODE_COMPILE_CACHE_READONLY`, which landed in Node.js 26.8.
 
