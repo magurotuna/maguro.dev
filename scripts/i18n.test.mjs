@@ -20,7 +20,11 @@ import {
   postPath,
   SITEMAP_I18N,
 } from "../src/lib/i18n.ts";
-import { getTitleFontSize, renderOgImage } from "../src/lib/og-image.ts";
+import {
+  getTitleFontSize,
+  normalizeOgTitle,
+  renderOgImage,
+} from "../src/lib/og-image.ts";
 import { collectUrls } from "./link-cards.ts";
 
 const PNG_MAGIC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -167,6 +171,27 @@ test("renderOgImage produces valid PNGs for Japanese and English titles", async 
     });
     assert.deepEqual(Buffer.from(png.subarray(0, 8)), PNG_MAGIC, lang);
   }
+
+  // Zero-width spaces in titles must be stripped before sizing and Satori rendering
+  assert.equal(
+    normalizeOgTitle("何もしてないのに example\u200B.com が壊れた"),
+    "何もしてないのに example.com が壊れた",
+  );
+  assert.equal(getTitleFontSize(`${"あ".repeat(35)}\u200B`, "ja"), "62px");
+  const date = new Date("2026-02-15");
+  const [withZwsp, withoutZwsp] = await Promise.all([
+    renderOgImage({
+      title: "何もしてないのに example\u200B.com が壊れた",
+      date,
+      lang: "ja",
+    }),
+    renderOgImage({
+      title: "何もしてないのに example.com が壊れた",
+      date,
+      lang: "ja",
+    }),
+  ]);
+  assert.deepEqual(withZwsp, withoutZwsp);
 });
 
 test("@astrojs/sitemap with SITEMAP_I18N emits reciprocal alternates only for paired posts", async () => {
@@ -239,7 +264,7 @@ test("link-cards collectUrls merges JA and optional EN directories and tolerates
 
     writeFileSync(
       join(jaDir, "post.mdx"),
-      "---\ntitle: JA\ndate: 2026-01-01\n---\n\nhttps://example.com/shared\n\nhttps://example.com/ja-only\n",
+      '---\ntitle: "How Vec<T> handles { isolate: false }"\ndate: 2026-01-01\ndescription: "Generic <Item = T> notes"\n---\n\nhttps://example.com/shared\n\nhttps://example.com/ja-only\n',
     );
     writeFileSync(
       join(enDir, "post.mdx"),

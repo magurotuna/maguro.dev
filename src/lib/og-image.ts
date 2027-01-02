@@ -14,12 +14,22 @@ const avatarBase64 = `data:image/png;base64,${avatarData.toString("base64")}`;
 
 const parser = loadDefaultJapaneseParser();
 
+/**
+ * Remove zero-width characters (such as U+200B used to stop X from auto-linking
+ * domain names in post titles) because `NotoSansJP-Bold.ttf` lacks glyphs for
+ * them and Satori would draw a `.notdef` box.
+ */
+export function normalizeOgTitle(title: string): string {
+  return title.replace(/[\u200B-\u200D\uFEFF]/g, "");
+}
+
 export function getTitleFontSize(title: string, lang: PostLang): string {
+  const cleanTitle = normalizeOgTitle(title);
   if (lang === "ja") {
-    return title.length > 35 ? "54px" : "62px";
+    return cleanTitle.length > 35 ? "54px" : "62px";
   }
-  if (title.length > 85) return "46px";
-  if (title.length > 55) return "54px";
+  if (cleanTitle.length > 85) return "46px";
+  if (cleanTitle.length > 55) return "54px";
   return "62px";
 }
 
@@ -34,8 +44,9 @@ export async function renderOgImage({
   date,
   lang,
 }: RenderOgImageOptions): Promise<Uint8Array> {
+  const cleanTitle = normalizeOgTitle(title);
   const formattedDate = date.toISOString().split("T")[0];
-  const fontSize = getTitleFontSize(title, lang);
+  const fontSize = getTitleFontSize(cleanTitle, lang);
 
   // Japanese uses BudouX segments inside a flex-wrap container for natural line breaks.
   // English passes the title as a plain string so Satori keeps spaces and wraps words.
@@ -53,7 +64,7 @@ export async function renderOgImage({
               display: "flex",
               flexWrap: "wrap",
             },
-            children: parser.parse(title).map((segment) => ({
+            children: parser.parse(cleanTitle).map((segment) => ({
               type: "span",
               props: {
                 children: segment,
@@ -73,7 +84,7 @@ export async function renderOgImage({
               width: "100%",
               wordBreak: "break-word",
             },
-            children: title,
+            children: cleanTitle,
           },
         };
 
