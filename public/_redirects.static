@@ -4,6 +4,10 @@
 /atom.xml  /rss.xml  301
 /atom.xml/  /rss.xml  301
 
+# Community invite
+/discord  https://discord.gg/PjAVSJGB9V  302
+/discord/  https://discord.gg/PjAVSJGB9V  302
+
 # Archived posts: redirect to archive subdomain
 # Three rules per post: slug, slug/, and slug/* for assets
 /laravel-nuxt-twitter-login  https://archive.maguro.dev/laravel-nuxt-twitter-login/  301!

@@ -205,6 +205,8 @@ test("blog language metadata, hreflang pairing, and Japanese listing isolation",
     );
     assert.doesNotMatch(untranslatedHtml, /<link\b[^>]*\bhreflang=/);
     assert.doesNotMatch(untranslatedHtml, /class="post-lang-switch"/);
+    assert.match(untranslatedHtml, /class="[^"]*\bdiscord-invite\b/);
+    assert.match(untranslatedHtml, /href="\/discord"/);
     const untranslatedUrlBlock = extractSitemapUrlBlock(
       sitemapXml,
       `https://maguro.dev/blog/${untranslated}/`,
@@ -333,6 +335,32 @@ test("blog language metadata, hreflang pairing, and Japanese listing isolation",
     assert.ok(enHeader, `expected .post-header on EN page (${slug})`);
     assert.doesNotMatch(enHeader, /href="\/tags\//, `EN header tags (${slug})`);
 
+    // Discord invite appears only on Japanese posts (above footnotes when present)
+    assert.match(
+      jaHtml,
+      /class="[^"]*\bdiscord-invite\b/,
+      `JA Discord invite (${slug})`,
+    );
+    assert.match(jaHtml, /href="\/discord"/, `JA Discord link (${slug})`);
+    const jaInviteIndex = jaHtml.indexOf('class="discord-invite"');
+    const jaFootnotesIndex = jaHtml.indexOf("data-footnotes");
+    if (jaFootnotesIndex !== -1) {
+      assert.ok(
+        jaInviteIndex !== -1 && jaInviteIndex < jaFootnotesIndex,
+        `JA Discord invite must appear above footnotes (${slug})`,
+      );
+    }
+    assert.doesNotMatch(
+      enHtml,
+      /class="[^"]*\bdiscord-invite\b/,
+      `EN page must omit Discord invite (${slug})`,
+    );
+    assert.doesNotMatch(
+      enHtml,
+      /href="\/discord"/,
+      `EN page must omit Discord link (${slug})`,
+    );
+
     // Sitemap contains both editions with reciprocal xhtml:link alternates in each <url>
     for (const [label, locUrl] of [
       ["JA", jaUrl],
@@ -372,4 +400,10 @@ test("Work section links to the freshly built PDF on the same origin", async () 
   const bytes = Buffer.from(await pdf.arrayBuffer());
   assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
   assert.deepEqual(bytes, readFileSync("dist-cloudflare/resume.pdf"));
+});
+
+test("Discord invite shortcut redirects to the server with 302", async () => {
+  for (const path of ["/discord", "/discord/"]) {
+    await expectRedirect(path, "https://discord.gg/PjAVSJGB9V", 302);
+  }
 });
