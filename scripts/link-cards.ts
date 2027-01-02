@@ -15,6 +15,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import matter from "gray-matter";
 import type { Element } from "hast";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -75,7 +76,8 @@ export async function collectUrls(
     for (const file of (await readdir(dir)).sort()) {
       if (!file.endsWith(".mdx") && !file.endsWith(".md")) continue;
       const source = await readFile(path.join(dir, file), "utf-8");
-      const tree = await processor.run(processor.parse(source));
+      const { content } = matter(source);
+      const tree = await processor.run(processor.parse(content));
       visit(tree, "element", (node: Element) => {
         const url = findStandaloneUrl(node);
         if (url && !findTweetId(url) && !isOwnSite(url))
