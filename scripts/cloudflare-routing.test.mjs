@@ -335,34 +335,30 @@ test("blog language metadata, hreflang pairing, and Japanese listing isolation",
     assert.ok(enHeader, `expected .post-header on EN page (${slug})`);
     assert.doesNotMatch(enHeader, /href="\/tags\//, `EN header tags (${slug})`);
 
-    // Discord invite appears only on Japanese posts, not English editions
-    const jaFooter = jaHtml.match(
-      /<footer\b[^>]*class="post-footer"[^>]*>[\s\S]*?<\/footer>/,
-    )?.[0];
-    const enFooter = enHtml.match(
-      /<footer\b[^>]*class="post-footer"[^>]*>[\s\S]*?<\/footer>/,
-    )?.[0];
-    assert.ok(jaFooter, `expected .post-footer on JA page (${slug})`);
-    assert.ok(enFooter, `expected .post-footer on EN page (${slug})`);
+    // Discord invite appears only on Japanese posts (above footnotes when present)
     assert.match(
-      jaFooter,
+      jaHtml,
       /class="[^"]*\bdiscord-invite\b/,
-      `JA footer Discord invite (${slug})`,
+      `JA Discord invite (${slug})`,
     );
-    assert.match(
-      jaFooter,
-      /href="\/discord"/,
-      `JA footer Discord link (${slug})`,
+    assert.match(jaHtml, /href="\/discord"/, `JA Discord link (${slug})`);
+    const jaInviteIndex = jaHtml.indexOf('class="discord-invite"');
+    const jaFootnotesIndex = jaHtml.indexOf("data-footnotes");
+    if (jaFootnotesIndex !== -1) {
+      assert.ok(
+        jaInviteIndex !== -1 && jaInviteIndex < jaFootnotesIndex,
+        `JA Discord invite must appear above footnotes (${slug})`,
+      );
+    }
+    assert.doesNotMatch(
+      enHtml,
+      /class="[^"]*\bdiscord-invite\b/,
+      `EN page must omit Discord invite (${slug})`,
     );
     assert.doesNotMatch(
-      enFooter,
-      /class="[^"]*\bdiscord-invite\b/,
-      `EN footer must omit Discord invite (${slug})`,
-    );
-    assert.doesNotMatch(
-      enFooter,
+      enHtml,
       /href="\/discord"/,
-      `EN footer must omit Discord link (${slug})`,
+      `EN page must omit Discord link (${slug})`,
     );
 
     // Sitemap contains both editions with reciprocal xhtml:link alternates in each <url>

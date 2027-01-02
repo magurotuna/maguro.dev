@@ -42,6 +42,26 @@ const tweetTitle = title.replace(/maguro\.dev/g, "maguro\u200B.dev");
 
 // Filter headings for ToC (h1, h2, and h3)
 const tocHeadings = headings.filter((h) => h.depth >= 1 && h.depth <= 3);
+
+// Split trailing footnotes on Japanese posts so the Discord invite sits above them
+let bodyHtml = "";
+let footnotesHtml = "";
+if (lang === "ja") {
+  const renderedContent = await Astro.slots.render("default");
+  const footnoteMatches = [
+    ...renderedContent.matchAll(/<section\b[^>]*\bdata-footnotes\b[^>]*>/g),
+  ];
+  const lastFootnote = footnoteMatches.at(-1);
+  if (
+    lastFootnote?.index !== undefined &&
+    /<\/section>\s*$/.test(renderedContent.slice(lastFootnote.index))
+  ) {
+    bodyHtml = renderedContent.slice(0, lastFootnote.index);
+    footnotesHtml = renderedContent.slice(lastFootnote.index);
+  } else {
+    bodyHtml = renderedContent;
+  }
+}
 ---
 
 <BaseLayout
@@ -89,26 +109,31 @@ const tocHeadings = headings.filter((h) => h.depth >= 1 && h.depth <= 3);
     )}
 
     <div class="post-content">
-      <slot />
+      {lang === "ja" ? (
+        <>
+          <Fragment set:html={bodyHtml} />
+          <div class="discord-invite" data-pagefind-ignore>
+            <Icon
+              name="simple-icons:discord"
+              size={18}
+              class="discord-invite-icon"
+              aria-hidden="true"
+            />
+            <p class="discord-invite-text">
+              <a href="/discord" target="_blank" rel="noopener noreferrer">
+                maguro.dev Discord
+              </a>{" "}
+              で技術の話や雑談をゆるくやっています。記事の感想のひとことから、眺めるだけの参加までお気軽にどうぞ！
+            </p>
+          </div>
+          {footnotesHtml && <Fragment set:html={footnotesHtml} />}
+        </>
+      ) : (
+        <slot />
+      )}
     </div>
 
     <footer class="post-footer">
-      {lang === "ja" && (
-        <div class="discord-invite" data-pagefind-ignore>
-          <Icon
-            name="simple-icons:discord"
-            size={18}
-            class="discord-invite-icon"
-            aria-hidden="true"
-          />
-          <p class="discord-invite-text">
-            <a href="/discord" target="_blank" rel="noopener noreferrer">
-              maguro.dev Discord
-            </a>{" "}
-            で技術の話や雑談をゆるくやっています。記事の感想のひとことから、眺めるだけの参加までお気軽にどうぞ！
-          </p>
-        </div>
-      )}
       <div class="share-buttons">
         <a
           href={`https://x.com/intent/tweet?url=${encodeURIComponent(canonicalPostUrl)}&text=${encodeURIComponent(`${tweetTitle} | maguro\u200B.dev`)}`}
@@ -264,7 +289,7 @@ const tocHeadings = headings.filter((h) => h.depth >= 1 && h.depth <= 3);
     display: flex;
     align-items: flex-start;
     gap: calc(var(--spacing-unit) * 0.75);
-    margin-bottom: calc(var(--spacing-unit) * 1.5);
+    margin: calc(var(--spacing-unit) * 2.5) 0 0 0;
     padding: calc(var(--spacing-unit) * 0.875) var(--spacing-unit);
     background-color: var(--color-bg-secondary);
     border: 1px solid var(--color-border);
