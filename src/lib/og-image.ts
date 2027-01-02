@@ -71,6 +71,7 @@ export async function renderOgImage({
               lineHeight: 1.35,
               letterSpacing: "-0.02em",
               width: "100%",
+              wordBreak: "break-word",
             },
             children: title,
           },

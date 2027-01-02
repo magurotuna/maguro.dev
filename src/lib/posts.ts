@@ -1,7 +1,7 @@
 import { getCollection, type CollectionEntry } from "astro:content";
 import { indexPairedPosts, type PairedBlogState } from "./i18n";
 
-export type BlogPost = CollectionEntry<"blog">;
+export type BlogPost = CollectionEntry<"blog"> | CollectionEntry<"blogEn">;
 
 export async function getVisibleBlogState(): Promise<
   PairedBlogState<CollectionEntry<"blog">, CollectionEntry<"blogEn">>

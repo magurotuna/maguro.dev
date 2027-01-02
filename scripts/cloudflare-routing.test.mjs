@@ -1,6 +1,7 @@
 /** Local Workers-runtime regression tests. Never fetch archive/production origins. */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import matter from "gray-matter";
 import { afterAll, beforeAll, test } from "vite-plus/test";
 import { createTestHarness } from "wrangler";
 
@@ -64,8 +65,7 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function listBuiltEnglishSlugs() {
-  const dir = "dist-cloudflare/en/blog";
+function listBuiltPostSlugs(dir) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true })
     .filter(
@@ -76,9 +76,28 @@ function listBuiltEnglishSlugs() {
     .sort();
 }
 
+function listExpectedPublishedSlugs(contentDir) {
+  if (!existsSync(contentDir)) return [];
+  return readdirSync(contentDir)
+    .filter((file) => file.endsWith(".mdx"))
+    .filter((file) => {
+      const { data } = matter(readFileSync(`${contentDir}/${file}`, "utf8"));
+      return !data.draft;
+    })
+    .map((file) => file.replace(/\.mdx$/, ""))
+    .sort();
+}
+
+function extractSitemapUrlBlock(sitemapXml, locUrl) {
+  const escapedLoc = escapeRegExp(locUrl);
+  return sitemapXml.match(
+    new RegExp(`<url><loc>${escapedLoc}</loc>[\\s\\S]*?</url>`),
+  )?.[0];
+}
+
 test("HTML directory pages have trailing slashes, while file endpoints do not", async () => {
   const [post] = JSON.parse(readFileSync("data/preserved-posts.json", "utf8"));
-  const enSlugs = listBuiltEnglishSlugs();
+  const enSlugs = listExpectedPublishedSlugs("src/content/blog-en");
   for (const path of [
     "/about",
     `/blog/${post}`,
@@ -140,42 +159,22 @@ test("missing paths use the Astro 404 page and redirect sources are not served",
 });
 
 test("blog language metadata, hreflang pairing, and Japanese listing isolation", async () => {
-  const preservedPosts = JSON.parse(
-    readFileSync("data/preserved-posts.json", "utf8"),
-  );
-  const enSlugs = listBuiltEnglishSlugs();
-  const enSlugSet = new Set(enSlugs);
+  const expectedJaSlugs = listExpectedPublishedSlugs("src/content/blog");
+  const expectedEnSlugs = listExpectedPublishedSlugs("src/content/blog-en");
+  const builtJaSlugs = listBuiltPostSlugs("dist-cloudflare/blog");
+  const builtEnSlugs = listBuiltPostSlugs("dist-cloudflare/en/blog");
+  assert.deepEqual(builtJaSlugs, expectedJaSlugs);
+  assert.deepEqual(builtEnSlugs, expectedEnSlugs);
 
-  const untranslated = preservedPosts.find((slug) => !enSlugSet.has(slug));
-  assert.ok(untranslated, "expected at least one untranslated Japanese post");
+  const builtEnOgSlugs = existsSync("dist-cloudflare/og/en")
+    ? readdirSync("dist-cloudflare/og/en")
+        .filter((file) => file.endsWith(".png"))
+        .map((file) => file.replace(/\.png$/, ""))
+        .sort()
+    : [];
+  assert.deepEqual(builtEnOgSlugs, expectedEnSlugs);
 
-  const untranslatedRes = await get(`/blog/${untranslated}/`);
-  assert.equal(untranslatedRes.status, 200);
-  const untranslatedHtml = await untranslatedRes.text();
-  const escapedUntranslated = escapeRegExp(untranslated);
-  assert.match(untranslatedHtml, /<html\b[^>]*\blang="ja"/);
-  assert.match(
-    untranslatedHtml,
-    new RegExp(
-      `<link\\b[^>]*\\brel="canonical"[^>]*\\bhref="https://maguro\\.dev/blog/${escapedUntranslated}/"`,
-    ),
-  );
-  assert.match(
-    untranslatedHtml,
-    new RegExp(
-      `<meta\\b[^>]*\\bproperty="og:image"[^>]*\\bcontent="https://maguro\\.dev/og/${escapedUntranslated}\\.png"`,
-    ),
-  );
-  assert.doesNotMatch(untranslatedHtml, /\bhreflang=/);
-  assert.doesNotMatch(untranslatedHtml, /\bpost-lang-switch\b/);
-  const [missingEnPage, missingEnOg] = await Promise.all([
-    get(`/en/blog/${untranslated}/`),
-    get(`/og/en/${untranslated}.png`),
-  ]);
-  assert.equal(missingEnPage.status, 404);
-  assert.equal(missingEnOg.status, 404);
-  await Promise.all([missingEnPage.body?.cancel(), missingEnOg.body?.cancel()]);
-
+  const enSlugSet = new Set(expectedEnSlugs);
   const [homeHtml, rssXml, sitemapXml] = await Promise.all([
     get("/").then((r) => r.text()),
     get("/rss.xml").then((r) => r.text()),
@@ -185,7 +184,47 @@ test("blog language metadata, hreflang pairing, and Japanese listing isolation",
   assert.doesNotMatch(rssXml, /\/en\/blog\//);
   assert.doesNotMatch(sitemapXml, /\/og\//);
 
-  for (const slug of enSlugs) {
+  const untranslated = builtJaSlugs.find((slug) => !enSlugSet.has(slug));
+  if (untranslated) {
+    const untranslatedRes = await get(`/blog/${untranslated}/`);
+    assert.equal(untranslatedRes.status, 200);
+    const untranslatedHtml = await untranslatedRes.text();
+    const escapedUntranslated = escapeRegExp(untranslated);
+    assert.match(untranslatedHtml, /<html\b[^>]*\blang="ja"/);
+    assert.match(
+      untranslatedHtml,
+      new RegExp(
+        `<link\\b[^>]*\\brel="canonical"[^>]*\\bhref="https://maguro\\.dev/blog/${escapedUntranslated}/"`,
+      ),
+    );
+    assert.match(
+      untranslatedHtml,
+      new RegExp(
+        `<meta\\b[^>]*\\bproperty="og:image"[^>]*\\bcontent="https://maguro\\.dev/og/${escapedUntranslated}\\.png"`,
+      ),
+    );
+    assert.doesNotMatch(untranslatedHtml, /<link\b[^>]*\bhreflang=/);
+    assert.doesNotMatch(untranslatedHtml, /class="post-lang-switch"/);
+    const untranslatedUrlBlock = extractSitemapUrlBlock(
+      sitemapXml,
+      `https://maguro.dev/blog/${untranslated}/`,
+    );
+    assert.ok(untranslatedUrlBlock, `sitemap block for ${untranslated}`);
+    assert.doesNotMatch(untranslatedUrlBlock, /<xhtml:link\b/);
+
+    const [missingEnPage, missingEnOg] = await Promise.all([
+      get(`/en/blog/${untranslated}/`),
+      get(`/og/en/${untranslated}.png`),
+    ]);
+    assert.equal(missingEnPage.status, 404);
+    assert.equal(missingEnOg.status, 404);
+    await Promise.all([
+      missingEnPage.body?.cancel(),
+      missingEnOg.body?.cancel(),
+    ]);
+  }
+
+  for (const slug of expectedEnSlugs) {
     const jaUrl = `https://maguro.dev/blog/${slug}/`;
     const enUrl = `https://maguro.dev/en/blog/${slug}/`;
 
@@ -294,21 +333,26 @@ test("blog language metadata, hreflang pairing, and Japanese listing isolation",
     assert.ok(enHeader, `expected .post-header on EN page (${slug})`);
     assert.doesNotMatch(enHeader, /href="\/tags\//, `EN header tags (${slug})`);
 
-    // Sitemap contains both editions and reciprocal xhtml:link alternates
-    assert.ok(sitemapXml.includes(`<loc>${jaUrl}</loc>`), `sitemap JA ${slug}`);
-    assert.ok(sitemapXml.includes(`<loc>${enUrl}</loc>`), `sitemap EN ${slug}`);
-    assert.ok(
-      sitemapXml.includes(
-        `<xhtml:link rel="alternate" hreflang="ja" href="${jaUrl}"/>`,
-      ),
-      `sitemap hreflang=ja ${slug}`,
-    );
-    assert.ok(
-      sitemapXml.includes(
-        `<xhtml:link rel="alternate" hreflang="en" href="${enUrl}"/>`,
-      ),
-      `sitemap hreflang=en ${slug}`,
-    );
+    // Sitemap contains both editions with reciprocal xhtml:link alternates in each <url>
+    for (const [label, locUrl] of [
+      ["JA", jaUrl],
+      ["EN", enUrl],
+    ]) {
+      const urlBlock = extractSitemapUrlBlock(sitemapXml, locUrl);
+      assert.ok(urlBlock, `sitemap ${label} <url> (${slug})`);
+      assert.ok(
+        urlBlock.includes(
+          `<xhtml:link rel="alternate" hreflang="ja" href="${jaUrl}"/>`,
+        ),
+        `sitemap ${label} hreflang=ja (${slug})`,
+      );
+      assert.ok(
+        urlBlock.includes(
+          `<xhtml:link rel="alternate" hreflang="en" href="${enUrl}"/>`,
+        ),
+        `sitemap ${label} hreflang=en (${slug})`,
+      );
+    }
   }
 });
 

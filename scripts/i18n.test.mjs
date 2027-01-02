@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import sitemap from "@astrojs/sitemap";
 import { test } from "vite-plus/test";
 import {
   buildAlternates,
@@ -10,6 +18,7 @@ import {
   langFromCollection,
   ogPath,
   postPath,
+  SITEMAP_I18N,
 } from "../src/lib/i18n.ts";
 import { getTitleFontSize, renderOgImage } from "../src/lib/og-image.ts";
 import { collectUrls } from "./link-cards.ts";
@@ -96,6 +105,8 @@ test("estimateReadingTime counts Japanese characters and English words including
 
   const enBody = [
     'import Foo from "../../components/Foo.astro";',
+    'import "./side-effect.css";',
+    "export const meta = 1;",
     "",
     "# Speeding Up Vitest",
     "",
@@ -103,9 +114,20 @@ test("estimateReadingTime counts Japanese characters and English words including
     "const ignored = Array.from({ length: 500 }, () => 'code');",
     "```",
     "",
-    Array.from({ length: 450 }, (_, i) =>
+    // Angle brackets in inline code and wrapped prose starting with "import" or "export"
+    // must not delete intermediate paragraphs or prose lines.
+    "Check `scrollDelta < 0` before continuing.",
+    "",
+    "import modules faster when workers reuse caches[^note].",
+    "export metrics cleanly after the suite finishes.",
+    "",
+    Array.from({ length: 440 }, (_, i) =>
       i % 10 === 0 ? "`vmForks`" : "word",
     ).join(" "),
+    "",
+    "Then compare `scrollDelta > 5` with a `<Widget />` tag.",
+    "",
+    `[^note]: ${Array.from({ length: 500 }, () => "footnote").join(" ")}`,
   ].join("\n");
   assert.equal(estimateReadingTime(enBody, "en"), 2);
   assert.equal(estimateReadingTime("Short note.", "en"), 1);
@@ -136,6 +158,7 @@ test("renderOgImage produces valid PNGs for Japanese and English titles", async 
   for (const [lang, title] of [
     ["ja", "設定だけで Vitest を速くする"],
     ["en", "Speeding Up Vitest Through Configuration Alone"],
+    ["en", "Debugging ERR_WORKER_UNSUPPORTED_OPERATION"],
   ]) {
     const png = await renderOgImage({
       title,
@@ -143,6 +166,65 @@ test("renderOgImage produces valid PNGs for Japanese and English titles", async 
       lang,
     });
     assert.deepEqual(Buffer.from(png.subarray(0, 8)), PNG_MAGIC, lang);
+  }
+});
+
+test("@astrojs/sitemap with SITEMAP_I18N emits reciprocal alternates only for paired posts", async () => {
+  const outDir = mkdtempSync(join(tmpdir(), "maguro-sitemap-i18n-"));
+  try {
+    const plugin = sitemap({
+      i18n: {
+        defaultLocale: SITEMAP_I18N.defaultLocale,
+        locales: { ...SITEMAP_I18N.locales },
+      },
+    });
+    await plugin.hooks["astro:config:done"]({
+      config: {
+        site: "https://maguro.dev",
+        base: "/",
+        trailingSlash: "ignore",
+        build: { format: "directory" },
+      },
+    });
+    await plugin.hooks["astro:routes:resolved"]({ routes: [] });
+    await plugin.hooks["astro:build:done"]({
+      dir: pathToFileURL(`${outDir}/`),
+      pages: [
+        { pathname: "" },
+        { pathname: "blog/ja-only/" },
+        { pathname: "blog/paired/" },
+        { pathname: "en/blog/paired/" },
+      ],
+      logger: { info() {}, warn() {}, error() {} },
+    });
+
+    const xml = readFileSync(join(outDir, "sitemap-0.xml"), "utf8");
+    const jaPaired = xml.match(
+      /<url><loc>https:\/\/maguro\.dev\/blog\/paired\/<\/loc>[\s\S]*?<\/url>/,
+    )?.[0];
+    const enPaired = xml.match(
+      /<url><loc>https:\/\/maguro\.dev\/en\/blog\/paired\/<\/loc>[\s\S]*?<\/url>/,
+    )?.[0];
+    const jaOnly = xml.match(
+      /<url><loc>https:\/\/maguro\.dev\/blog\/ja-only\/<\/loc>[\s\S]*?<\/url>/,
+    )?.[0];
+
+    assert.ok(jaPaired && enPaired && jaOnly);
+    for (const block of [jaPaired, enPaired]) {
+      assert.ok(
+        block.includes(
+          '<xhtml:link rel="alternate" hreflang="ja" href="https://maguro.dev/blog/paired/"/>',
+        ),
+      );
+      assert.ok(
+        block.includes(
+          '<xhtml:link rel="alternate" hreflang="en" href="https://maguro.dev/en/blog/paired/"/>',
+        ),
+      );
+    }
+    assert.doesNotMatch(jaOnly, /<xhtml:link\b/);
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
   }
 });
 

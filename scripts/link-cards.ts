@@ -11,7 +11,7 @@
  * downloaded images from `public/link-card-images/`. Entries made before images
  * were downloaded (with a remote image URL) are refetched.
  */
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -150,7 +150,9 @@ async function main() {
 
 if (
   process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+  // Node.js resolves symlinks in the path of the main module, so compare real
+  // paths. Otherwise a symlinked path would skip main() and exit with code 0.
+  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   await main();
 }

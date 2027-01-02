@@ -13,6 +13,14 @@ export interface PostLike {
   };
 }
 
+export const SITEMAP_I18N = {
+  defaultLocale: "ja",
+  locales: {
+    ja: "ja",
+    en: "en",
+  },
+} as const;
+
 const CHARS_PER_MINUTE_JA = 650;
 const WORDS_PER_MINUTE_EN = 225;
 
@@ -104,18 +112,21 @@ export function estimateReadingTime(body: string, lang: PostLang): number {
   const readableText = body
     // Remove fenced code blocks first
     .replace(/```[\s\S]*?```/g, "")
-    // Remove top-level MDX import/export lines
-    .replace(/^(?:import|export)\s+.*$/gm, "")
-    // Keep inline code identifiers in word count
-    .replace(/`([^`]+)`/g, "$1")
-    // Convert markdown links to just their text: [text](url) → text
-    .replace(/\[([^\]]*)\]\([^)]+\)/g, "$1")
-    // Remove HTML/MDX tags
-    .replace(/<[^>]+>/g, " ")
+    // Remove top-level MDX import/export statements without matching wrapped prose
+    .replace(
+      /^(?:import\s+(?:["'][^"']+["']|[\w*{].*\s+from\s+["'][^"']+["'])|export\s+(?:default\b|(?:const|let|var|function|class|type|interface)\s+[A-Za-z_$]|(?:\{|\*)\s*)).*$/gm,
+      "",
+    )
+    // Remove footnote definitions before references so definition prose is excluded
+    .replace(/^\[\^[^\]]+\]:.*$/gm, "")
     // Remove footnote references [^1]
     .replace(/\[\^[^\]]+\]/g, "")
-    // Remove footnote definitions [^1]: ...
-    .replace(/^\[\^[^\]]+\]:.*$/gm, "")
+    // Keep inline code identifiers while neutralizing angle brackets before tag stripping
+    .replace(/`([^`]+)`/g, (_, code: string) => code.replace(/[<>]/g, " "))
+    // Convert markdown links to just their text: [text](url) → text
+    .replace(/\[([^\]]*)\]\([^)]+\)/g, "$1")
+    // Remove HTML/MDX tags without consuming comparisons like `x < y` across paragraphs
+    .replace(/<\/?[A-Za-z][^>]*>/g, " ")
     // Remove markdown table separator rows
     .replace(/^\|?[\s:-]+\|[\s|:-]*$/gm, "")
     // Remove heading markers and table pipes
